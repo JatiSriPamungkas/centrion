@@ -1,24 +1,52 @@
 "use client";
 
 import * as React from "react";
-import { AlertTriangle, Check, Copy, Download, Eye, Pencil, Trash2 } from "lucide-react";
+import { useRouter } from "next/navigation";
+import {
+  AlertTriangle,
+  Check,
+  CheckCircle2,
+  Copy,
+  Download,
+  Eye,
+  FilePenLine,
+  Loader2,
+  Pencil,
+  Settings2,
+  Trash2,
+} from "lucide-react";
 import { toast } from "sonner";
 import type { PdfConversionStats } from "@/lib/pdf-to-markdown";
 import type { ProjectCapabilities } from "@/lib/rbac";
 import { cn } from "@/lib/utils";
-import type { DocumentItem } from "@/types/centrion";
+import type { DocumentItem, DocumentKind } from "@/types/centrion";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  deleteDocumentAction,
+  saveDocumentContentAction,
+  updateDocumentMetadataAction,
+  updateDocumentStatusAction,
+} from "../actions";
 import {
   DocumentListSidebar,
   type DocumentFilter,
 } from "./DocumentListSidebar";
+import { EditDocumentDialog } from "./EditDocumentDialog";
 import { MarkdownPreview } from "./MarkdownPreview";
 import {
   UploadPdfDialog,
-  type ConvertedPreviewPayload,
+  type ConvertedSavedPayload,
 } from "./UploadPdfDialog";
 
 interface DocumentsWorkspaceProps {
@@ -30,6 +58,7 @@ export function DocumentsWorkspace({
   initialDocuments,
   capabilities,
 }: DocumentsWorkspaceProps) {
+  const router = useRouter();
   const [documents, setDocuments] = React.useState<DocumentItem[]>(initialDocuments);
   const [selectedId, setSelectedId] = React.useState<string | null>(
     initialDocuments[0]?.id ?? null
@@ -41,7 +70,12 @@ export function DocumentsWorkspace({
     initialDocuments[0]?.markdown ?? ""
   );
   const [uploadOpen, setUploadOpen] = React.useState(false);
-  const [previewMetaById, setPreviewMetaById] = React.useState<
+  const [editMetaOpen, setEditMetaOpen] = React.useState(false);
+  const [deleteDialogOpen, setDeleteDialogOpen] = React.useState(false);
+  const [isSaving, setIsSaving] = React.useState(false);
+  const [isUpdatingStatus, setIsUpdatingStatus] = React.useState(false);
+  const [isDeleting, setIsDeleting] = React.useState(false);
+  const [conversionMetaById, setConversionMetaById] = React.useState<
     Record<string, { stats: PdfConversionStats; warnings: string[] }>
   >({});
 
@@ -49,8 +83,8 @@ export function DocumentsWorkspace({
     () => documents.find((doc) => doc.id === selectedId) ?? null,
     [documents, selectedId]
   );
-  const selectedPreviewMeta = selectedDoc
-    ? previewMetaById[selectedDoc.id] ?? null
+  const selectedConversionMeta = selectedDoc
+    ? conversionMetaById[selectedDoc.id] ?? null
     : null;
 
   const effectiveMode = capabilities.canEditDocument ? mode : "preview";
@@ -76,16 +110,98 @@ export function DocumentsWorkspace({
     setDraftMarkdown(target.markdown);
   }
 
-  function handleSave() {
-    if (!capabilities.canEditDocument || !selectedDoc) return;
-    setDocuments((prev) =>
-      prev.map((doc) =>
-        doc.id === selectedDoc.id ? { ...doc, markdown: draftMarkdown } : doc
-      )
-    );
-    toast.info(
-      `Disimpan sementara di preview lokal (${selectedDoc.filename}) — save ke DB belum diaktifkan.`
-    );
+  async function handleSave() {
+    if (!capabilities.canEditDocument || !selectedDoc || isSaving || !isDirty) {
+      return;
+    }
+
+    setIsSaving(true);
+    try {
+      const result = await saveDocumentContentAction({
+        id: selectedDoc.id,
+        markdown: draftMarkdown,
+      });
+
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+
+      setDocuments((prev) =>
+        prev.map((doc) =>
+          doc.id === result.document.id ? result.document : doc
+        )
+      );
+      setDraftMarkdown(result.document.markdown);
+      toast.success(`Perubahan ${result.document.filename} disimpan ke database.`);
+    } catch {
+      toast.error("Gagal menyimpan perubahan ke server.");
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
+  async function handleSaveMetadata(input: {
+    id: string;
+    title: string;
+    versionLabel: string;
+    kind: DocumentKind;
+  }): Promise<string | null> {
+    if (!capabilities.canEditDocument) {
+      return "Anda tidak memiliki izin untuk mengedit metadata dokumen.";
+    }
+
+    try {
+      const result = await updateDocumentMetadataAction(input);
+      if (!result.ok) {
+        return result.error;
+      }
+
+      setDocuments((prev) =>
+        prev.map((doc) =>
+          doc.id === result.document.id ? result.document : doc
+        )
+      );
+      toast.success(`Info ${result.document.filename} diperbarui.`);
+      return null;
+    } catch {
+      return "Gagal memperbarui metadata dokumen.";
+    }
+  }
+
+  async function handleToggleStatus() {
+    if (!capabilities.canApproveDocument || !selectedDoc || isUpdatingStatus) {
+      return;
+    }
+
+    const nextStatus = selectedDoc.status === "Ready" ? "Draft" : "Ready";
+    setIsUpdatingStatus(true);
+    try {
+      const result = await updateDocumentStatusAction({
+        id: selectedDoc.id,
+        status: nextStatus,
+      });
+
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+
+      setDocuments((prev) =>
+        prev.map((doc) =>
+          doc.id === result.document.id ? result.document : doc
+        )
+      );
+      toast.success(
+        nextStatus === "Ready"
+          ? `${result.document.filename} ditandai Ready.`
+          : `${result.document.filename} dikembalikan ke Draft.`
+      );
+    } catch {
+      toast.error("Gagal memperbarui status dokumen.");
+    } finally {
+      setIsUpdatingStatus(false);
+    }
   }
 
   async function handleCopyMarkdown() {
@@ -114,31 +230,45 @@ export function DocumentsWorkspace({
     toast.success(`Mengunduh ${selectedDoc.filename}`);
   }
 
-  function handleDelete() {
-    if (!capabilities.canDeleteDocument || !selectedDoc) return;
+  async function handleConfirmDelete() {
+    if (!capabilities.canDeleteDocument || !selectedDoc || isDeleting) return;
+
+    const targetId = selectedDoc.id;
     const removedName = selectedDoc.filename;
-    const remaining = documents.filter((doc) => doc.id !== selectedDoc.id);
-    setDocuments(remaining);
-    setPreviewMetaById((prev) => {
-      const next = { ...prev };
-      delete next[selectedDoc.id];
-      return next;
-    });
-    setSelectedId(remaining[0]?.id ?? null);
-    setDraftMarkdown(remaining[0]?.markdown ?? "");
-    toast.info(
-      `Dihapus dari preview lokal (${removedName}) — DB belum diubah.`
-    );
+    setIsDeleting(true);
+    try {
+      const result = await deleteDocumentAction({ id: targetId });
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+
+      const remaining = documents.filter((doc) => doc.id !== targetId);
+      setDocuments(remaining);
+      setConversionMetaById((prev) => {
+        const next = { ...prev };
+        delete next[targetId];
+        return next;
+      });
+      setSelectedId(remaining[0]?.id ?? null);
+      setDraftMarkdown(remaining[0]?.markdown ?? "");
+      setDeleteDialogOpen(false);
+      toast.success(`Dokumen ${removedName} dihapus dari database.`);
+    } catch {
+      toast.error("Gagal menghapus dokumen dari server.");
+    } finally {
+      setIsDeleting(false);
+    }
   }
 
   function handleUploadCreated({
     doc,
     stats,
     warnings,
-  }: ConvertedPreviewPayload) {
+  }: ConvertedSavedPayload) {
     if (!capabilities.canUploadDocument) return;
     setDocuments((prev) => [doc, ...prev]);
-    setPreviewMetaById((prev) => ({
+    setConversionMetaById((prev) => ({
       ...prev,
       [doc.id]: { stats, warnings },
     }));
@@ -148,8 +278,9 @@ export function DocumentsWorkspace({
     setDraftMarkdown(doc.markdown);
     setMode("preview");
     toast.success(
-      `Berhasil konversi ${doc.sourcePdf} → ${doc.filename} (${stats.pageCount} hal, ${stats.durationMs} ms) — belum disimpan ke DB.`
+      `${doc.sourcePdf} → ${doc.filename} tersimpan ke database (${stats.pageCount} hal, ${stats.durationMs} ms).`
     );
+    router.refresh();
   }
 
   return (
@@ -173,9 +304,24 @@ export function DocumentsWorkspace({
               <>
                 {/* Editor Toolbar */}
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-centrion-line px-5 py-3.5">
-                  <p className="truncate font-heading text-[16.5px] font-bold text-centrion-primary">
-                    {selectedDoc.filename}
-                  </p>
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <p className="truncate font-heading text-[16.5px] font-bold text-centrion-primary">
+                      {selectedDoc.filename}
+                    </p>
+                    {capabilities.canEditDocument ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => setEditMetaOpen(true)}
+                        aria-label={`Edit info for ${selectedDoc.filename}`}
+                        title="Edit title, type, and version"
+                        className="size-7 shrink-0 rounded-[6px] text-[#64748b] hover:bg-[#eff6ff] hover:text-centrion-primary"
+                      >
+                        <Settings2 className="size-3.5" />
+                      </Button>
+                    ) : null}
+                  </div>
 
                   <div className="flex flex-wrap items-center gap-2">
                     <Button
@@ -199,6 +345,35 @@ export function DocumentsWorkspace({
                       <Download className="size-4" />
                       <span>.md</span>
                     </Button>
+
+                    {capabilities.canApproveDocument ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={isUpdatingStatus}
+                        onClick={handleToggleStatus}
+                        className={cn(
+                          "h-9 gap-1.5 rounded-[8px] px-3 text-[13px] font-semibold",
+                          selectedDoc.status === "Ready"
+                            ? "border-[#fde68a] bg-[#fffbeb] text-[#92400e] hover:bg-[#fef3c7] hover:text-[#78350f]"
+                            : "border-[#bbf7d0] bg-[#f0fdf4] text-[#15803d] hover:bg-[#dcfce7] hover:text-[#166534]"
+                        )}
+                      >
+                        {isUpdatingStatus ? (
+                          <Loader2 className="size-3.5 animate-spin" />
+                        ) : selectedDoc.status === "Ready" ? (
+                          <FilePenLine className="size-3.5" />
+                        ) : (
+                          <CheckCircle2 className="size-3.5" />
+                        )}
+                        <span>
+                          {selectedDoc.status === "Ready"
+                            ? "Set Draft"
+                            : "Mark Ready"}
+                        </span>
+                      </Button>
+                    ) : null}
 
                     {capabilities.canEditDocument ? (
                       <>
@@ -236,32 +411,28 @@ export function DocumentsWorkspace({
                           variant="outline"
                           className={cn(
                             "h-8 gap-1.5 rounded-[7px] px-3 text-[12.5px] font-semibold",
-                            selectedPreviewMeta
-                              ? "border-centrion-amber bg-[#fffbeb] text-[#92400e]"
-                              : isDirty
-                                ? "border-[#fde68a] bg-[#fef3c7] text-[#92400e]"
-                                : "border-[#bbf7d0] bg-[#dcfce7] text-[#15803d]"
+                            isDirty
+                              ? "border-[#fde68a] bg-[#fef3c7] text-[#92400e]"
+                              : "border-[#bbf7d0] bg-[#dcfce7] text-[#15803d]"
                           )}
                         >
                           <Check className="size-3.5" />
-                          <span>
-                            {selectedPreviewMeta
-                              ? "Preview Only"
-                              : isDirty
-                                ? "Unsaved"
-                                : "Saved"}
-                          </span>
+                          <span>{isDirty ? "Unsaved" : "Saved"}</span>
                         </Badge>
 
                         <Button
                           type="button"
                           size="sm"
                           onClick={handleSave}
-                          disabled={!isDirty}
+                          disabled={!isDirty || isSaving}
                           className="h-9 gap-1.5 rounded-[8px] bg-centrion-primary px-3.5 text-[13px] font-semibold text-white hover:bg-centrion-primary-hover disabled:opacity-70"
                         >
-                          <Check className="size-4" />
-                          <span>Save</span>
+                          {isSaving ? (
+                            <Loader2 className="size-4 animate-spin" />
+                          ) : (
+                            <Check className="size-4" />
+                          )}
+                          <span>{isSaving ? "Saving..." : "Save"}</span>
                         </Button>
                       </>
                     ) : null}
@@ -271,7 +442,8 @@ export function DocumentsWorkspace({
                         type="button"
                         variant="outline"
                         size="icon"
-                        onClick={handleDelete}
+                        disabled={isDeleting}
+                        onClick={() => setDeleteDialogOpen(true)}
                         aria-label={`Delete ${selectedDoc.filename}`}
                         className="size-9 rounded-[8px] border-[#fecaca] bg-[#fef2f2] text-[#b91c1c] hover:bg-[#fee2e2] hover:text-[#991b1b]"
                       >
@@ -281,90 +453,95 @@ export function DocumentsWorkspace({
                   </div>
                 </div>
 
-                {/* Conversion engine telemetry banner (preview-only uploads) */}
-                {selectedPreviewMeta ? (
+                {/* Conversion engine telemetry banner (newly uploaded documents) */}
+                {selectedConversionMeta ? (
                   <div className="space-y-2 border-b border-centrion-line bg-[#f8fbff] px-5 py-3">
                     <div className="flex flex-wrap items-center gap-2 text-[12.5px] text-[#334155]">
                       <Badge
                         variant="outline"
-                        className="border-centrion-amber bg-[#fffbeb] text-[11.5px] font-semibold text-[#92400e]"
+                        className="border-[#bbf7d0] bg-[#dcfce7] text-[11.5px] font-semibold text-[#15803d]"
                       >
-                        Belum disimpan ke DB
+                        Tersimpan di DB · {selectedDoc.status}
                       </Badge>
                       <span>
-                        <strong>{selectedPreviewMeta.stats.pageCount}</strong>{" "}
+                        <strong>{selectedConversionMeta.stats.pageCount}</strong>{" "}
                         hal
                       </span>
                       <span className="text-slate-300">·</span>
                       <span>
-                        <strong>{selectedPreviewMeta.stats.wordCount}</strong>{" "}
+                        <strong>{selectedConversionMeta.stats.wordCount}</strong>{" "}
                         kata
                       </span>
                       <span className="text-slate-300">·</span>
                       <span>
                         <strong>
-                          {selectedPreviewMeta.stats.headingCount}
+                          {selectedConversionMeta.stats.headingCount}
                         </strong>{" "}
                         heading
                       </span>
                       <span className="text-slate-300">·</span>
                       <span>
-                        <strong>{selectedPreviewMeta.stats.tableCount}</strong>{" "}
+                        <strong>
+                          {selectedConversionMeta.stats.tableCount}
+                        </strong>{" "}
                         tabel
                       </span>
                       <span className="text-slate-300">·</span>
                       <span>
                         <strong>
-                          {selectedPreviewMeta.stats.codeBlockCount}
+                          {selectedConversionMeta.stats.codeBlockCount}
                         </strong>{" "}
                         blok kode
                       </span>
                       <span className="text-slate-300">·</span>
                       <span>
                         <strong>
-                          {selectedPreviewMeta.stats.listItemCount}
+                          {selectedConversionMeta.stats.listItemCount}
                         </strong>{" "}
                         item list
                       </span>
-                      {selectedPreviewMeta.stats.strippedWatermarkSpans > 0 ? (
+                      {selectedConversionMeta.stats.strippedWatermarkSpans > 0 ? (
                         <>
                           <span className="text-slate-300">·</span>
                           <span>
                             <strong>
-                              {selectedPreviewMeta.stats.strippedWatermarkSpans}
+                              {
+                                selectedConversionMeta.stats
+                                  .strippedWatermarkSpans
+                              }
                             </strong>{" "}
                             watermark
                           </span>
                         </>
                       ) : null}
-                      {selectedPreviewMeta.stats.strippedTocLines > 0 ? (
+                      {selectedConversionMeta.stats.strippedTocLines > 0 ? (
                         <>
                           <span className="text-slate-300">·</span>
                           <span>
                             <strong>
-                              {selectedPreviewMeta.stats.strippedTocLines}
+                              {selectedConversionMeta.stats.strippedTocLines}
                             </strong>{" "}
                             TOC dibersihkan
                           </span>
                         </>
                       ) : null}
-                      {selectedPreviewMeta.stats.mergedTableLines > 0 ? (
+                      {selectedConversionMeta.stats.mergedTableLines > 0 ? (
                         <>
                           <span className="text-slate-300">·</span>
                           <span>
                             <strong>
-                              {selectedPreviewMeta.stats.mergedTableLines}
+                              {selectedConversionMeta.stats.mergedTableLines}
                             </strong>{" "}
                             baris tabel digabung
                           </span>
                         </>
                       ) : null}
                       <span className="text-slate-300">·</span>
-                      <span>{selectedPreviewMeta.stats.durationMs} ms</span>
+                      <span>{selectedConversionMeta.stats.durationMs} ms</span>
                     </div>
-                    {selectedPreviewMeta.warnings.length > 0 ? (
+                    {selectedConversionMeta.warnings.length > 0 ? (
                       <div className="space-y-1">
-                        {selectedPreviewMeta.warnings.map((warning, idx) => (
+                        {selectedConversionMeta.warnings.map((warning, idx) => (
                           <p
                             key={idx}
                             className="flex items-center gap-1.5 text-[12.5px] text-[#92400e]"
@@ -383,6 +560,7 @@ export function DocumentsWorkspace({
                   {effectiveMode === "preview" ? (
                     <MarkdownPreview
                       markdown={draftMarkdown}
+                      kind={selectedDoc.kind}
                       versionLabel={selectedDoc.versionLabel}
                       dateLabel={selectedDoc.dateLabel}
                       sourcePdf={selectedDoc.sourcePdf}
@@ -406,7 +584,7 @@ export function DocumentsWorkspace({
                 </p>
                 <p className="max-w-sm text-[13px] text-muted-foreground">
                   {capabilities.canUploadDocument
-                    ? "Choose a Markdown file from the list or upload a PDF to create a new mock SSOT document."
+                    ? "Choose a Markdown file from the list or upload a PDF to save a new SSOT document."
                     : "Choose a Markdown file from the list to review the SSOT document."}
                 </p>
                 {capabilities.canUploadDocument ? (
@@ -427,9 +605,73 @@ export function DocumentsWorkspace({
       {capabilities.canUploadDocument ? (
         <UploadPdfDialog
           open={uploadOpen}
+          documents={documents}
           onOpenChange={setUploadOpen}
           onCreate={handleUploadCreated}
         />
+      ) : null}
+
+      {capabilities.canEditDocument ? (
+        <EditDocumentDialog
+          key={`${selectedDoc?.id ?? "none"}-${editMetaOpen ? "open" : "closed"}`}
+          open={editMetaOpen}
+          document={selectedDoc}
+          onOpenChange={setEditMetaOpen}
+          onSave={handleSaveMetadata}
+        />
+      ) : null}
+
+      {capabilities.canDeleteDocument ? (
+        <Dialog
+          open={deleteDialogOpen}
+          onOpenChange={(nextOpen) => {
+            if (!isDeleting) setDeleteDialogOpen(nextOpen);
+          }}
+        >
+          <DialogContent className="sm:max-w-[430px]">
+            <DialogHeader>
+              <DialogTitle className="font-heading text-[#b91c1c]">
+                Hapus Dokumen?
+              </DialogTitle>
+              <DialogDescription>
+                Dokumen{" "}
+                <strong className="text-[#1e293b]">
+                  {selectedDoc?.filename}
+                </strong>{" "}
+                akan dihapus permanen dari PostgreSQL beserta perbandingan versi
+                yang terkait dengannya.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter className="pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={isDeleting}
+                onClick={() => setDeleteDialogOpen(false)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                disabled={isDeleting}
+                onClick={handleConfirmDelete}
+                className="gap-1.5 bg-[#b91c1c] text-white hover:bg-[#991b1b]"
+              >
+                {isDeleting ? (
+                  <>
+                    <Loader2 className="size-4 animate-spin" />
+                    <span>Deleting...</span>
+                  </>
+                ) : (
+                  <>
+                    <Trash2 className="size-4" />
+                    <span>Delete Document</span>
+                  </>
+                )}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       ) : null}
     </>
   );

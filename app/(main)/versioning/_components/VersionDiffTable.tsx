@@ -17,6 +17,8 @@ interface VersionDiffTableProps {
   source: VersionNode;
   target: VersionNode;
   rows: ComputedDiffRow[];
+  isComparing?: boolean;
+  hasFilter?: boolean;
 }
 
 const ROW_TARGET_STYLES: Record<DiffStatus, string> = {
@@ -33,7 +35,7 @@ const ROW_SOURCE_STYLES: Record<DiffStatus, string> = {
   unchanged: "bg-white text-[#334155]",
 };
 
-function renderStatusBadge(status: DiffStatus) {
+function renderStatusBadge(status: DiffStatus, isRemoved: boolean) {
   if (status === "added") {
     return (
       <Badge
@@ -60,7 +62,7 @@ function renderStatusBadge(status: DiffStatus) {
         variant="outline"
         className="mt-2 h-[22px] rounded-[6px] border-[#fecaca] bg-[#fee2e2] px-2.5 text-[11px] font-bold tracking-wide text-[#b91c1c]"
       >
-        ! BREAKING
+        {isRemoved ? "! REMOVED" : "! BREAKING"}
       </Badge>
     );
   }
@@ -72,13 +74,20 @@ export function VersionDiffTable({
   source,
   target,
   rows,
+  isComparing = false,
+  hasFilter = false,
 }: VersionDiffTableProps) {
   return (
-    <Card className="overflow-hidden rounded-[12px] border border-centrion-line bg-white py-0 shadow-none">
-      <Table>
+    <Card
+      className={cn(
+        "overflow-hidden rounded-[12px] border border-centrion-line bg-white py-0 shadow-none transition-opacity",
+        isComparing && "opacity-65"
+      )}
+    >
+      <Table className="table-fixed">
         <TableHeader className="bg-[#f8f9ff]">
           <TableRow className="border-centrion-line hover:bg-[#f8f9ff]">
-            <TableHead className="w-[286px] px-5 py-3.5 text-[14px] font-bold text-centrion-primary">
+            <TableHead className="w-[260px] px-5 py-3.5 text-[14px] font-bold text-centrion-primary">
               Section / Field
             </TableHead>
             <TableHead className="border-l border-centrion-line px-5 py-3.5">
@@ -106,48 +115,56 @@ export function VersionDiffTable({
 
         <TableBody>
           {rows.length > 0 ? (
-            rows.map(({ row, sourceValue, targetValue, status }) => (
-              <TableRow
-                key={row.id}
-                className="border-centrion-line hover:bg-transparent"
-              >
-                <TableCell className="whitespace-normal bg-white px-5 py-4.5 align-top">
-                  <p className="text-[11px] font-semibold tracking-wider text-[#64748b] uppercase">
-                    {row.category}
-                  </p>
-                  <p className="mt-1 font-heading text-[15px] font-bold text-centrion-primary">
-                    {row.field}
-                  </p>
-                  {renderStatusBadge(status)}
-                </TableCell>
-
-                <TableCell
-                  className={cn(
-                    "whitespace-normal border-l border-centrion-line px-5 py-4.5 align-top text-[14.5px] leading-relaxed",
-                    ROW_SOURCE_STYLES[status]
-                  )}
+            rows.map(({ row, sourceValue, targetValue, status }) => {
+              const isRemoved = sourceValue !== null && targetValue === null;
+              return (
+                <TableRow
+                  key={row.id}
+                  className="border-centrion-line hover:bg-transparent"
                 >
-                  {sourceValue ?? row.emptyLabel ?? "— (Not present)"}
-                </TableCell>
+                  <TableCell className="whitespace-normal break-words bg-white px-5 py-4 align-top">
+                    <p className="text-[11px] font-semibold tracking-wider text-[#64748b] uppercase">
+                      {row.category}
+                    </p>
+                    <p className="mt-1 font-heading text-[14.5px] font-bold text-centrion-primary">
+                      {row.field}
+                    </p>
+                    {renderStatusBadge(status, isRemoved)}
+                  </TableCell>
 
-                <TableCell
-                  className={cn(
-                    "whitespace-normal border-l border-centrion-line px-5 py-4.5 align-top text-[14.5px] leading-relaxed",
-                    ROW_TARGET_STYLES[status]
-                  )}
-                >
-                  {targetValue ?? row.emptyLabel ?? "— (Removed)"}
-                </TableCell>
-              </TableRow>
-            ))
+                  <TableCell
+                    className={cn(
+                      "whitespace-normal border-l border-centrion-line px-5 py-4 align-top text-[13.5px] leading-relaxed",
+                      ROW_SOURCE_STYLES[status]
+                    )}
+                  >
+                    <div className="max-h-[280px] overflow-y-auto whitespace-pre-wrap break-words pr-1">
+                      {sourceValue ?? row.emptyLabel ?? "— (Not present)"}
+                    </div>
+                  </TableCell>
+
+                  <TableCell
+                    className={cn(
+                      "whitespace-normal border-l border-centrion-line px-5 py-4 align-top text-[13.5px] leading-relaxed",
+                      ROW_TARGET_STYLES[status]
+                    )}
+                  >
+                    <div className="max-h-[280px] overflow-y-auto whitespace-pre-wrap break-words pr-1">
+                      {targetValue ?? row.emptyLabel ?? "— (Removed)"}
+                    </div>
+                  </TableCell>
+                </TableRow>
+              );
+            })
           ) : (
             <TableRow>
               <TableCell
                 colSpan={3}
                 className="h-24 text-center text-[13px] text-muted-foreground"
               >
-                No differences between {prefix} {source.version} and {prefix}{" "}
-                {target.version}.
+                {hasFilter
+                  ? "Tidak ada baris perubahan yang cocok dengan filter."
+                  : `No differences between ${prefix} ${source.version} and ${prefix} ${target.version}.`}
               </TableCell>
             </TableRow>
           )}

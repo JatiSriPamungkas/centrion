@@ -49,9 +49,16 @@ export function SummaryCard({
         ) : null}
       </CardHeader>
       <CardContent className="space-y-4 px-6 text-[15px] leading-[1.7] text-[#1e293b] sm:text-[15.5px]">
-        {paragraphs.map((paragraph, index) => (
-          <p key={index}>{paragraph}</p>
-        ))}
+        {paragraphs.length > 0 ? (
+          paragraphs.map((paragraph, index) => (
+            <p key={index}>{paragraph}</p>
+          ))
+        ) : (
+          <p className="text-[14px] text-muted-foreground">
+            Belum ada ringkasan proyek. Unggah dokumen FD/TD terlebih dahulu
+            untuk menyiapkan Single Source of Truth (SSOT).
+          </p>
+        )}
       </CardContent>
     </Card>
   );

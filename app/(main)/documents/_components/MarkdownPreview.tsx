@@ -10,6 +10,7 @@ import {
 
 interface MarkdownPreviewProps {
   markdown: string;
+  kind?: string;
   versionLabel: string;
   dateLabel: string;
   sourcePdf: string;
@@ -264,6 +265,7 @@ function parseMarkdownBlocks(markdown: string): Block[] {
 
 export function MarkdownPreview({
   markdown,
+  kind,
   versionLabel,
   dateLabel,
   sourcePdf,
@@ -272,9 +274,9 @@ export function MarkdownPreview({
   const blocks = parseMarkdownBlocks(body);
   const firstH1Index = blocks.findIndex((block) => block.type === "h1");
 
-  const displayVersion = meta.version || versionLabel;
+  const displayVersion = versionLabel || meta.version;
   const displaySource = meta.source_pdf || sourcePdf;
-  const displayType = meta.doc_type;
+  const displayType = kind || meta.doc_type;
 
   return (
     <article className="space-y-5 px-6 py-6 sm:px-7">

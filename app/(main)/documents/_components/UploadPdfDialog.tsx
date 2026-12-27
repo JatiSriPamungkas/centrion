@@ -2,11 +2,12 @@
 
 import * as React from "react";
 import { AlertCircle, FileText, Loader2, Upload } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { suggestNextVersionLabel } from "@/lib/document-helpers";
 import type {
   PdfConversionResult,
   PdfConversionStats,
 } from "@/lib/pdf-to-markdown";
+import { cn } from "@/lib/utils";
 import type { DocumentItem, DocumentKind } from "@/types/centrion";
 import { Button } from "@/components/ui/button";
 import {
@@ -27,7 +28,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
-export interface ConvertedPreviewPayload {
+export interface ConvertedSavedPayload {
   doc: DocumentItem;
   stats: PdfConversionStats;
   warnings: string[];
@@ -35,8 +36,14 @@ export interface ConvertedPreviewPayload {
 
 interface UploadPdfDialogProps {
   open: boolean;
+  documents: Pick<DocumentItem, "kind" | "versionLabel">[];
   onOpenChange: (open: boolean) => void;
-  onCreate: (payload: ConvertedPreviewPayload) => void;
+  onCreate: (payload: ConvertedSavedPayload) => void;
+}
+
+interface ConvertApiSuccess extends PdfConversionResult {
+  saved: boolean;
+  document?: DocumentItem;
 }
 
 const MAX_FILE_BYTES = 15 * 1024 * 1024;
@@ -49,19 +56,29 @@ function formatFileSize(bytes: number): string {
 
 export function UploadPdfDialog({
   open,
+  documents,
   onOpenChange,
   onCreate,
 }: UploadPdfDialogProps) {
   const fileInputRef = React.useRef<HTMLInputElement | null>(null);
   const [selectedFile, setSelectedFile] = React.useState<File | null>(null);
   const [kind, setKind] = React.useState<DocumentKind>("FD");
-  const [versionLabel, setVersionLabel] = React.useState("v2.1");
+  const [customVersionLabel, setCustomVersionLabel] = React.useState("");
+  const [versionTouched, setVersionTouched] = React.useState(false);
+  const [titleOverride, setTitleOverride] = React.useState("");
   const [dragging, setDragging] = React.useState(false);
   const [converting, setConverting] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
+  const versionLabel = versionTouched
+    ? customVersionLabel
+    : suggestNextVersionLabel(documents, kind);
+
   function resetState() {
     setSelectedFile(null);
+    setTitleOverride("");
+    setCustomVersionLabel("");
+    setVersionTouched(false);
     setError(null);
     setDragging(false);
     if (fileInputRef.current) {
@@ -98,7 +115,7 @@ export function UploadPdfDialog({
     if (converting) return;
 
     if (!selectedFile) {
-      setError("Pilih file PDF terlebih dahulu untuk menguji konversi.");
+      setError("Pilih file PDF terlebih dahulu.");
       return;
     }
 
@@ -109,7 +126,11 @@ export function UploadPdfDialog({
       const formData = new FormData();
       formData.append("file", selectedFile);
       formData.append("kind", kind);
-      formData.append("versionLabel", versionLabel.trim());
+      formData.append("versionLabel", versionLabel.trim() || "v1.0");
+      if (titleOverride.trim()) {
+        formData.append("title", titleOverride.trim());
+      }
+      formData.append("save", "true");
 
       const response = await fetch("/api/documents/convert", {
         method: "POST",
@@ -117,38 +138,20 @@ export function UploadPdfDialog({
       });
 
       const payload = (await response.json()) as
-        | PdfConversionResult
+        | ConvertApiSuccess
         | { error?: string };
 
-      if (!response.ok || !("markdown" in payload)) {
+      if (!response.ok || !("document" in payload) || !payload.document) {
         const msg =
           "error" in payload && payload.error
             ? payload.error
-            : "Gagal mengonversi PDF ke Markdown.";
+            : "Gagal mengonversi dan menyimpan PDF ke database.";
         setError(msg);
         return;
       }
 
-      const today = new Date().toLocaleDateString("id-ID", {
-        day: "2-digit",
-        month: "long",
-        year: "numeric",
-      });
-
-      const newDoc: DocumentItem = {
-        id: `preview-${Date.now()}`,
-        filename: payload.filename,
-        kind,
-        versionLabel: versionLabel.trim() || "Preview",
-        status: "Draft",
-        sourcePdf: payload.sourcePdf,
-        dateLabel: today,
-        title: payload.title,
-        markdown: payload.markdown,
-      };
-
       onCreate({
-        doc: newDoc,
+        doc: payload.document,
         stats: payload.stats,
         warnings: payload.warnings,
       });
@@ -174,11 +177,11 @@ export function UploadPdfDialog({
       <DialogContent className="sm:max-w-[490px]">
         <DialogHeader>
           <DialogTitle className="font-heading text-centrion-primary">
-            Test Konversi PDF → Markdown (.md)
+            Upload PDF → Markdown (.md)
           </DialogTitle>
           <DialogDescription>
-            Unggah PDF asli untuk menguji engine konversi. Hasil hanya tampil
-            sebagai preview lokal dan belum disimpan ke database.
+            PDF dikonversi secara lokal menjadi Markdown SSOT dan langsung
+            disimpan ke PostgreSQL sebagai Draft untuk direview.
           </DialogDescription>
         </DialogHeader>
 
@@ -249,11 +252,25 @@ export function UploadPdfDialog({
                     Tarik &amp; lepas file PDF ke sini, atau klik untuk memilih
                   </p>
                   <p className="text-[12px] text-muted-foreground">
-                    Mendukung heading, paragraf, list, tabel, dan blok kode/JSON
+                    100% diproses lokal · Mendukung heading, list, tabel, &amp;
+                    kode/JSON
                   </p>
                 </>
               )}
             </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="upload-title">
+              Title <span className="font-normal text-muted-foreground">(opsional)</span>
+            </Label>
+            <Input
+              id="upload-title"
+              placeholder="Otomatis diambil dari judul PDF"
+              value={titleOverride}
+              onChange={(e) => setTitleOverride(e.target.value)}
+              maxLength={255}
+            />
           </div>
 
           <div className="grid grid-cols-2 gap-3">
@@ -261,7 +278,9 @@ export function UploadPdfDialog({
               <Label>Document Type</Label>
               <Select
                 value={kind}
-                onValueChange={(value) => setKind(value as DocumentKind)}
+                onValueChange={(value) => {
+                  setKind(value as DocumentKind);
+                }}
               >
                 <SelectTrigger className="w-full">
                   <SelectValue />
@@ -276,9 +295,13 @@ export function UploadPdfDialog({
               <Label htmlFor="upload-version">Version Label</Label>
               <Input
                 id="upload-version"
-                placeholder="v2.1"
+                placeholder="v2.3"
                 value={versionLabel}
-                onChange={(e) => setVersionLabel(e.target.value)}
+                onChange={(e) => {
+                  setVersionTouched(true);
+                  setCustomVersionLabel(e.target.value);
+                }}
+                maxLength={50}
               />
             </div>
           </div>
@@ -303,12 +326,12 @@ export function UploadPdfDialog({
               {converting ? (
                 <>
                   <Loader2 className="size-4 animate-spin" />
-                  <span>Converting...</span>
+                  <span>Converting &amp; Saving...</span>
                 </>
               ) : (
                 <>
                   <Upload className="size-4" />
-                  <span>Convert to .md</span>
+                  <span>Convert &amp; Save</span>
                 </>
               )}
             </Button>

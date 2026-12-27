@@ -2,7 +2,12 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import type { ProjectMemberRole, UserRole } from "@/lib/generated/prisma/enums";
 import { prisma } from "@/lib/prisma";
-import { hasProjectPermission, type Permission } from "@/lib/rbac";
+import {
+  getProjectCapabilities,
+  hasProjectPermission,
+  type Permission,
+  type ProjectCapabilities,
+} from "@/lib/rbac";
 import { getSession } from "@/lib/session";
 
 export interface AuthenticatedUser {
@@ -81,4 +86,76 @@ export async function requireProjectMembership(
   }
 
   return { projectRole: membership.role };
+}
+
+export interface AuthorizedProjectContext {
+  user: AuthenticatedUser;
+  project: {
+    id: string;
+    code: string;
+    name: string;
+    slug: string;
+    updatedAt: Date;
+  };
+  projectRole: ProjectMemberRole;
+  capabilities: ProjectCapabilities;
+}
+
+export async function getActiveProjectContext(
+  user: AuthenticatedUser
+): Promise<AuthorizedProjectContext> {
+  if (user.role === "ADMIN") {
+    const project = await prisma.project.findFirst({
+      where: { status: "ACTIVE" },
+      orderBy: { createdAt: "asc" },
+      select: {
+        id: true,
+        code: true,
+        name: true,
+        slug: true,
+        updatedAt: true,
+      },
+    });
+    if (!project) {
+      throw new Error("No active project found in database.");
+    }
+    return {
+      user,
+      project,
+      projectRole: "OWNER",
+      capabilities: getProjectCapabilities(user.role, "OWNER"),
+    };
+  }
+
+  const membership = await prisma.projectMember.findFirst({
+    where: {
+      userId: user.id,
+      project: { status: "ACTIVE" },
+    },
+    orderBy: { joinedAt: "asc" },
+    include: {
+      project: {
+        select: {
+          id: true,
+          code: true,
+          name: true,
+          slug: true,
+          updatedAt: true,
+        },
+      },
+    },
+  });
+
+  if (!membership) {
+    throw new Error(
+      "Your account is not assigned to any active project yet. Ask a project owner or System Analyst for an invitation."
+    );
+  }
+
+  return {
+    user,
+    project: membership.project,
+    projectRole: membership.role,
+    capabilities: getProjectCapabilities(user.role, membership.role),
+  };
 }

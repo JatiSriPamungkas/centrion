@@ -187,7 +187,9 @@ export function SpecificationSection({
                       colSpan={4}
                       className="h-24 text-center text-[13px] text-muted-foreground"
                     >
-                      No business rules match &ldquo;{query}&rdquo;.
+                      {query
+                        ? <>No business rules match &ldquo;{query}&rdquo;.</>
+                        : "Belum ada business rules."}
                     </TableCell>
                   </TableRow>
                 )}
@@ -208,7 +210,9 @@ export function SpecificationSection({
             ))
           ) : (
             <Card className="rounded-[12px] border border-centrion-line bg-white p-8 text-center text-[13px] text-muted-foreground shadow-none">
-              No API endpoints match &ldquo;{query}&rdquo;.
+              {query
+                ? <>No API endpoints match &ldquo;{query}&rdquo;.</>
+                : "Belum ada API endpoint."}
             </Card>
           )}
         </TabsContent>

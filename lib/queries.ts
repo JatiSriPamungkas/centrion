@@ -1,18 +1,19 @@
-import { requireSessionUser } from "@/lib/auth";
+import { getActiveProjectContext, requireSessionUser } from "@/lib/auth";
+import { mapDocumentRowToItem } from "@/lib/document-helpers";
 import { prisma } from "@/lib/prisma";
+import { ROLE_DISPLAY_LABELS, type ProjectCapabilities } from "@/lib/rbac";
+import type { DiffScope } from "@/lib/markdown-diff";
 import {
-  getProjectCapabilities,
-  ROLE_DISPLAY_LABELS,
-  type ProjectCapabilities,
-} from "@/lib/rbac";
+  getDefaultDiffScope,
+  getOrComputeDocumentComparison,
+} from "@/lib/version-compare";
+import type { ComputedDiffRow, DiffSummaryCounts } from "@/lib/version-diff";
 import type {
   ApiBodyField,
   ApiEndpoint,
   ApiHeaderField,
   ApiQueryParam,
   BusinessRule,
-  DiffRow,
-  DiffStatus,
   DocumentItem,
   DocumentKind,
   MiniVersionGroup,
@@ -42,71 +43,13 @@ function formatDateEn(date: Date): string {
   });
 }
 
-function formatDateId(date: Date): string {
-  return date.toLocaleDateString("id-ID", {
-    day: "2-digit",
-    month: "long",
-    year: "numeric",
-  });
-}
-
 function formatIsoDate(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
-function mapPrismaDiffStatus(status: string): DiffStatus {
-  switch (status) {
-    case "ADDED":
-      return "added";
-    case "MODIFIED":
-      return "modified";
-    case "BREAKING":
-      return "breaking";
-    default:
-      return "unchanged";
-  }
-}
-
 async function getAuthorizedProjectContext() {
   const user = await requireSessionUser();
-
-  if (user.role === "ADMIN") {
-    const project = await prisma.project.findFirst({
-      where: { status: "ACTIVE" },
-      orderBy: { createdAt: "asc" },
-    });
-    if (!project) {
-      throw new Error("No active project found in database.");
-    }
-    return {
-      user,
-      project,
-      projectRole: "OWNER" as const,
-      capabilities: getProjectCapabilities(user.role, "OWNER"),
-    };
-  }
-
-  const membership = await prisma.projectMember.findFirst({
-    where: {
-      userId: user.id,
-      project: { status: "ACTIVE" },
-    },
-    orderBy: { joinedAt: "asc" },
-    include: { project: true },
-  });
-
-  if (!membership) {
-    throw new Error(
-      "Your account is not assigned to any active project yet. Ask a project owner or System Analyst for an invitation."
-    );
-  }
-
-  return {
-    user,
-    project: membership.project,
-    projectRole: membership.role,
-    capabilities: getProjectCapabilities(user.role, membership.role),
-  };
+  return getActiveProjectContext(user);
 }
 
 export async function getActiveUserProfile(): Promise<UserProfile> {
@@ -310,27 +253,24 @@ export async function getDocumentsData(): Promise<DocumentsPageData> {
 
   const docs = await prisma.document.findMany({
     where: { projectId: activeProject.id },
-    orderBy: [{ kind: "asc" }, { effectiveDate: "desc" }, { timelineOrder: "desc" }],
+    orderBy: [
+      { effectiveDate: "desc" },
+      { timelineOrder: "desc" },
+      { createdAt: "desc" },
+    ],
   });
 
   return {
-    documents: docs.map((doc) => ({
-      id: doc.id,
-      filename: doc.filename,
-      kind: doc.kind,
-      versionLabel: doc.versionLabel,
-      status: doc.status === "READY" ? "Ready" : "Draft",
-      sourcePdf: doc.sourcePdfName ?? `${doc.filename}.pdf`,
-      dateLabel: formatDateId(doc.effectiveDate ?? doc.createdAt),
-      title: doc.title,
-      markdown: doc.markdownContent,
-    })),
+    documents: docs.map(mapDocumentRowToItem),
     capabilities,
   };
 }
 
 export interface VersionPageData {
   dataset: VersionDataset;
+  initialDiffItems: ComputedDiffRow[];
+  initialCounts: DiffSummaryCounts;
+  initialScope: DiffScope;
   capabilities: ProjectCapabilities;
 }
 
@@ -340,26 +280,22 @@ export async function getVersionDataset(
   const { project: activeProject, capabilities } =
     await getAuthorizedProjectContext();
 
-  const [docs, comparisons] = await Promise.all([
-    prisma.document.findMany({
-      where: { projectId: activeProject.id, kind },
-      orderBy: { timelineOrder: "asc" },
-    }),
-    prisma.documentComparison.findMany({
-      where: { projectId: activeProject.id, kind },
-      include: {
-        items: {
-          orderBy: { sortOrder: "asc" },
-        },
-      },
-    }),
-  ]);
+  const docs = await prisma.document.findMany({
+    where: { projectId: activeProject.id, kind },
+    orderBy: [{ timelineOrder: "asc" }, { createdAt: "asc" }],
+    select: {
+      id: true,
+      versionLabel: true,
+      title: true,
+      effectiveDate: true,
+      createdAt: true,
+    },
+  });
 
   const versions = docs.map((doc) => {
     const date = doc.effectiveDate ?? doc.createdAt;
     return {
-      id: doc.versionLabel,
-      docId: doc.id,
+      id: doc.id,
       version: doc.versionLabel,
       title: doc.title,
       date: formatDateEn(date),
@@ -367,50 +303,30 @@ export async function getVersionDataset(
     };
   });
 
-  const versionByDocId = new Map(versions.map((v) => [v.docId, v.version]));
+  const defaultSourceId =
+    versions.length >= 2 ? versions[versions.length - 2].id : versions[0]?.id ?? "";
+  const defaultTargetId = versions[versions.length - 1]?.id ?? "";
+  const initialScope = getDefaultDiffScope(kind);
 
-  const rowMap = new Map<string, DiffRow>();
-  for (const comparison of comparisons) {
-    const srcVer = versionByDocId.get(comparison.sourceDocumentId);
-    const tgtVer = versionByDocId.get(comparison.targetDocumentId);
-    if (!srcVer || !tgtVer) continue;
+  let initialDiffItems: ComputedDiffRow[] = [];
+  let initialCounts: DiffSummaryCounts = {
+    added: 0,
+    modified: 0,
+    breaking: 0,
+    unchanged: 0,
+  };
 
-    for (const item of comparison.items) {
-      const key = `${item.category}::${item.fieldName}`;
-      const existing = rowMap.get(key) ?? {
-        id: key,
-        category: item.category,
-        field: item.fieldName,
-        emptyLabel: item.emptyLabel ?? undefined,
-        statusByTarget: {},
-        values: {},
-      };
-
-      existing.values[srcVer] = item.sourceValue;
-      existing.values[tgtVer] = item.targetValue;
-      if (item.emptyLabel && !existing.emptyLabel) {
-        existing.emptyLabel = item.emptyLabel;
-      }
-
-      const mappedStatus = mapPrismaDiffStatus(item.status);
-      if (mappedStatus === "breaking" || mappedStatus === "modified") {
-        existing.statusByTarget = {
-          ...existing.statusByTarget,
-          [tgtVer]: mappedStatus,
-        };
-      }
-
-      rowMap.set(key, existing);
-    }
+  if (versions.length >= 2 && defaultSourceId && defaultTargetId) {
+    const comparison = await getOrComputeDocumentComparison({
+      projectId: activeProject.id,
+      kind,
+      sourceDocId: defaultSourceId,
+      targetDocId: defaultTargetId,
+      scope: initialScope,
+    });
+    initialDiffItems = comparison.items;
+    initialCounts = comparison.counts;
   }
-
-  const versionIds = versions.map((v) => v.id);
-  const defaultSourceId = versionIds.includes("v1.1")
-    ? "v1.1"
-    : versionIds[Math.max(0, versionIds.length - 2)] ?? "";
-  const defaultTargetId = versionIds.includes("v2.0")
-    ? "v2.0"
-    : versionIds[versionIds.length - 1] ?? "";
 
   return {
     dataset: {
@@ -418,22 +334,19 @@ export async function getVersionDataset(
       title: "Document Version",
       subtitle:
         kind === "FD"
-          ? `Compare Functional Design (FD) revisions, business rules, and screen behaviors across ${activeProject.code} versions.`
+          ? `Compare Functional Design (FD) revisions focused on Business Requirement items across ${activeProject.code} versions.`
           : "Compare Technical Document (TD) revisions, API endpoints, payloads, and linked FD metadata across versions.",
       breadcrumbLabel: kind === "FD" ? "Functional Design" : "Technical Document",
       sourceLabelPrefix: kind,
       totalVersionCount: versions.length,
       defaultSourceId,
       defaultTargetId,
-      versions: versions.map(({ id, version, title, date, isoDate }) => ({
-        id,
-        version,
-        title,
-        date,
-        isoDate,
-      })),
-      rows: Array.from(rowMap.values()),
+      versions,
+      rows: [],
     },
+    initialDiffItems,
+    initialCounts,
+    initialScope,
     capabilities,
   };
 }

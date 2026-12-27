@@ -3,8 +3,22 @@ import { getVersionDataset } from "@/lib/queries";
 import { VersionWorkspace } from "../_components/VersionWorkspace";
 
 async function TdVersionContent() {
-  const { dataset, capabilities } = await getVersionDataset("TD");
-  return <VersionWorkspace dataset={dataset} capabilities={capabilities} />;
+  const {
+    dataset,
+    initialDiffItems,
+    initialCounts,
+    initialScope,
+    capabilities,
+  } = await getVersionDataset("TD");
+  return (
+    <VersionWorkspace
+      dataset={dataset}
+      initialDiffItems={initialDiffItems}
+      initialCounts={initialCounts}
+      initialScope={initialScope}
+      capabilities={capabilities}
+    />
+  );
 }
 
 function VersionFallback() {
