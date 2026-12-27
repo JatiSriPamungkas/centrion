@@ -1,0 +1,52 @@
+"use client";
+
+import * as React from "react";
+import { RefreshCw, Sparkles } from "lucide-react";
+import { toast } from "sonner";
+import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+
+interface SummaryCardProps {
+  paragraphs: string[];
+}
+
+export function SummaryCard({ paragraphs }: SummaryCardProps) {
+  const [syncing, setSyncing] = React.useState(false);
+
+  function handleResync() {
+    if (syncing) return;
+    setSyncing(true);
+    setTimeout(() => {
+      setSyncing(false);
+      toast.success("Summary synced from latest IDMS FD/TD Markdown (mock).");
+    }, 650);
+  }
+
+  return (
+    <Card className="rounded-[12px] border-[1.5px] border-centrion-amber bg-white py-5 shadow-none">
+      <CardHeader className="flex flex-row items-center justify-between gap-4 px-6 pb-2.5">
+        <CardTitle className="flex items-center gap-2 font-heading text-[20px] font-bold text-centrion-primary">
+          <Sparkles className="size-5 fill-centrion-amber text-centrion-amber" />
+          <span>Summary</span>
+        </CardTitle>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={handleResync}
+          disabled={syncing}
+          className="h-[34px] gap-1.5 rounded-[8px] border-centrion-sky/70 bg-white px-3 text-[12px] font-semibold text-centrion-primary hover:bg-[#eff6ff] hover:text-centrion-primary"
+        >
+          <RefreshCw className={cn("size-3.5", syncing && "animate-spin")} />
+          <span>{syncing ? "Syncing..." : "Resync"}</span>
+        </Button>
+      </CardHeader>
+      <CardContent className="space-y-3.5 px-6 text-[13.5px] leading-[1.7] text-[#1e293b] sm:text-[14px]">
+        {paragraphs.map((paragraph, index) => (
+          <p key={index}>{paragraph}</p>
+        ))}
+      </CardContent>
+    </Card>
+  );
+}
