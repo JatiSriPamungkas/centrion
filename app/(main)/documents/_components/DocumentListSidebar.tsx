@@ -1,0 +1,152 @@
+"use client";
+
+import { FileText, Search, Upload } from "lucide-react";
+import { cn } from "@/lib/utils";
+import type { DocumentItem, DocumentKind } from "@/types/centrion";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+
+export type DocumentFilter = "ALL" | DocumentKind;
+
+interface DocumentListSidebarProps {
+  documents: DocumentItem[];
+  selectedId: string | null;
+  filter: DocumentFilter;
+  searchQuery: string;
+  onFilterChange: (filter: DocumentFilter) => void;
+  onSearchChange: (value: string) => void;
+  onSelect: (id: string) => void;
+  onOpenUpload: () => void;
+}
+
+const FILTER_OPTIONS: { value: DocumentFilter; label: string }[] = [
+  { value: "ALL", label: "All" },
+  { value: "FD", label: "FD" },
+  { value: "TD", label: "TD" },
+];
+
+export function DocumentListSidebar({
+  documents,
+  selectedId,
+  filter,
+  searchQuery,
+  onFilterChange,
+  onSearchChange,
+  onSelect,
+  onOpenUpload,
+}: DocumentListSidebarProps) {
+  return (
+    <div className="flex w-full shrink-0 flex-col gap-3 border-b border-centrion-line bg-[#fcfdff] p-3.5 md:w-[290px] md:border-r md:border-b-0">
+      <Button
+        type="button"
+        onClick={onOpenUpload}
+        className="h-[40px] w-full gap-2 rounded-[8px] bg-centrion-primary font-heading text-[13px] font-semibold text-white hover:bg-centrion-primary-hover"
+      >
+        <Upload className="size-4" />
+        <span>Upload PDF → .md</span>
+      </Button>
+
+      <div className="relative">
+        <Search className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-slate-400" />
+        <Input
+          type="search"
+          value={searchQuery}
+          onChange={(e) => onSearchChange(e.target.value)}
+          placeholder="Search files..."
+          className="h-[36px] rounded-[8px] border-centrion-line bg-white pl-8.5 text-[13px] placeholder:text-slate-400 focus-visible:border-centrion-primary focus-visible:ring-centrion-primary/20"
+        />
+      </div>
+
+      {/* Filter pills */}
+      <div className="flex items-center gap-1.5">
+        {FILTER_OPTIONS.map((option) => {
+          const active = filter === option.value;
+          return (
+            <button
+              key={option.value}
+              type="button"
+              onClick={() => onFilterChange(option.value)}
+              className={cn(
+                "rounded-full px-3 py-1 text-[12px] font-semibold transition-colors",
+                active
+                  ? "bg-centrion-primary text-white"
+                  : "bg-[#e2e8f0]/80 text-[#334155] hover:bg-[#cbd5e1]/70"
+              )}
+            >
+              {option.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* File list */}
+      <div className="flex max-h-[540px] flex-col gap-2.5 overflow-y-auto pr-0.5">
+        {documents.length > 0 ? (
+          documents.map((doc) => {
+            const isSelected = doc.id === selectedId;
+            return (
+              <button
+                key={doc.id}
+                type="button"
+                onClick={() => onSelect(doc.id)}
+                className={cn(
+                  "flex flex-col gap-2 rounded-[8px] border p-3 text-left transition-colors",
+                  isSelected
+                    ? "border-centrion-primary bg-centrion-active/70"
+                    : "border-centrion-line bg-white hover:border-centrion-sky hover:bg-[#f8fbff]"
+                )}
+              >
+                <div className="flex items-center gap-2">
+                  <FileText
+                    className={cn(
+                      "size-4 shrink-0",
+                      isSelected ? "text-centrion-deep" : "text-centrion-primary"
+                    )}
+                  />
+                  <span
+                    className={cn(
+                      "truncate font-heading text-[12.5px] font-semibold",
+                      isSelected ? "text-centrion-deep" : "text-[#1e293b]"
+                    )}
+                  >
+                    {doc.filename}
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Badge
+                    variant="outline"
+                    className="h-5 rounded-[5px] border-centrion-sky/60 bg-[#eff6ff] px-2 text-[10.5px] font-semibold text-centrion-primary"
+                  >
+                    {doc.kind}
+                  </Badge>
+                  <Badge
+                    variant="outline"
+                    className="h-5 rounded-[5px] border-centrion-line bg-[#f8fafc] px-2 text-[10.5px] font-semibold text-[#475569]"
+                  >
+                    {doc.versionLabel}
+                  </Badge>
+                  <Badge
+                    variant="outline"
+                    className={cn(
+                      "h-5 rounded-[5px] px-2 text-[10.5px] font-semibold",
+                      doc.status === "Ready"
+                        ? "border-[#bbf7d0] bg-[#dcfce7] text-[#15803d]"
+                        : "border-[#fde68a] bg-[#fef3c7] text-[#92400e]"
+                    )}
+                  >
+                    {doc.status}
+                  </Badge>
+                </div>
+              </button>
+            );
+          })
+        ) : (
+          <p className="rounded-[8px] border border-dashed border-centrion-line px-3 py-6 text-center text-[12.5px] text-muted-foreground">
+            No matching documents.
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
