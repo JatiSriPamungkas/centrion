@@ -21,7 +21,7 @@ export function CentrionLogo({
       style={{ width: size, height: size }}
     >
       <Image
-        src="/images/centrion-logo.png"
+        src="/images/centrion-logo.webp"
         alt="Centrion Logo"
         width={size}
         height={size}

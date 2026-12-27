@@ -12,7 +12,7 @@ export const MOCK_USER: UserProfile = {
   name: "Jati Sri Pamungkas",
   role: "System Analyst",
   email: "jati.pamungkas@centrion.local",
-  avatarUrl: "/images/avatar-user.png",
+  avatarUrl: "/images/avatar-user.webp",
 };
 
 export const IDMS_PROJECT: ProjectInfo = {
