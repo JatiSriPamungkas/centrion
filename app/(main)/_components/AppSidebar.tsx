@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import {
   ChevronDown,
   FileCheck2,
@@ -26,6 +26,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import type { UserProfile } from "@/types/centrion";
+import { logoutAction } from "@/app/(auth)/login/actions";
 import { CentrionLogo } from "@/app/_components/CentrionLogo";
 
 function getInitials(name: string) {
@@ -114,11 +115,11 @@ interface AppSidebarProps {
 
 export function AppSidebar({ user }: AppSidebarProps) {
   const pathname = usePathname();
-  const router = useRouter();
   const [expanded, setExpanded] = React.useState(true);
   const [mobileOpen, setMobileOpen] = React.useState(false);
   const [versionOpen, setVersionOpen] = React.useState(true);
   const [profileOpen, setProfileOpen] = React.useState(false);
+  const [loggingOut, startLogoutTransition] = React.useTransition();
 
   const isDashboard = pathname === "/dashboard";
   const isDocuments = pathname.startsWith("/documents");
@@ -127,9 +128,12 @@ export function AppSidebar({ user }: AppSidebarProps) {
   const isTd = pathname.startsWith("/versioning/td");
 
   function handleLogout() {
+    if (loggingOut) return;
     setProfileOpen(false);
     setMobileOpen(false);
-    router.push("/login");
+    startLogoutTransition(async () => {
+      await logoutAction();
+    });
   }
 
   function renderNavContent(isCompact: boolean, isMobile = false) {
@@ -165,7 +169,7 @@ export function AppSidebar({ user }: AppSidebarProps) {
             <span
               aria-hidden={isCompact}
               className={cn(
-                "font-heading text-[22px] font-semibold tracking-tight text-centrion-primary",
+                "font-heading text-[26px] font-bold tracking-tight text-centrion-primary",
                 labelTransition
               )}
             >
@@ -452,10 +456,11 @@ export function AppSidebar({ user }: AppSidebarProps) {
               type="button"
               variant="ghost"
               onClick={handleLogout}
-              className="mt-2.5 h-9 w-full justify-start gap-2.5 rounded-[8px] bg-[#fef2f2] px-3 text-[13px] font-semibold text-[#b91c1c] hover:bg-[#fee2e2] hover:text-[#991b1b]"
+              disabled={loggingOut}
+              className="mt-2.5 h-9 w-full justify-start gap-2.5 rounded-[8px] bg-[#fef2f2] px-3 text-[13px] font-semibold text-[#b91c1c] hover:bg-[#fee2e2] hover:text-[#991b1b] disabled:opacity-70"
             >
               <LogOut className="size-4" />
-              <span>Logout</span>
+              <span>{loggingOut ? "Logging out..." : "Logout"}</span>
             </Button>
           </PopoverContent>
         </Popover>

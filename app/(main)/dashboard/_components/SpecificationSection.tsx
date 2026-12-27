@@ -23,11 +23,13 @@ import { ApiEndpointCard } from "./ApiEndpointCard";
 interface SpecificationSectionProps {
   businessRules: BusinessRule[];
   endpoints: ApiEndpoint[];
+  canResync?: boolean;
 }
 
 export function SpecificationSection({
   businessRules,
   endpoints,
+  canResync = false,
 }: SpecificationSectionProps) {
   const [activeTab, setActiveTab] = React.useState<"rules" | "api">("rules");
   const [query, setQuery] = React.useState("");
@@ -59,7 +61,7 @@ export function SpecificationSection({
   }, [endpoints, normalizedQuery]);
 
   function handleResync() {
-    if (syncing) return;
+    if (!canResync || syncing) return;
     setSyncing(true);
     setTimeout(() => {
       setSyncing(false);
@@ -82,17 +84,19 @@ export function SpecificationSection({
           <span>Specification</span>
         </h2>
 
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={handleResync}
-          disabled={syncing}
-          className="h-[38px] gap-2 rounded-[8px] border-centrion-sky/70 bg-white px-3.5 text-[13px] font-semibold text-centrion-primary hover:bg-[#eff6ff] hover:text-centrion-primary"
-        >
-          <RefreshCw className={cn("size-4", syncing && "animate-spin")} />
-          <span>{syncing ? "Syncing..." : "Resync"}</span>
-        </Button>
+        {canResync ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={handleResync}
+            disabled={syncing}
+            className="h-[38px] gap-2 rounded-[8px] border-centrion-sky/70 bg-white px-3.5 text-[13px] font-semibold text-centrion-primary hover:bg-[#eff6ff] hover:text-centrion-primary"
+          >
+            <RefreshCw className={cn("size-4", syncing && "animate-spin")} />
+            <span>{syncing ? "Syncing..." : "Resync"}</span>
+          </Button>
+        ) : null}
       </div>
 
       {/* Tabs + Search Bar */}

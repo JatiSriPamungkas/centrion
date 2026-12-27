@@ -18,6 +18,7 @@ interface DocumentListSidebarProps {
   onSearchChange: (value: string) => void;
   onSelect: (id: string) => void;
   onOpenUpload: () => void;
+  canUpload?: boolean;
 }
 
 const FILTER_OPTIONS: { value: DocumentFilter; label: string }[] = [
@@ -35,17 +36,20 @@ export function DocumentListSidebar({
   onSearchChange,
   onSelect,
   onOpenUpload,
+  canUpload = false,
 }: DocumentListSidebarProps) {
   return (
     <div className="flex w-full shrink-0 flex-col gap-3.5 border-b border-centrion-line bg-[#fcfdff] p-4 md:w-[320px] md:border-r md:border-b-0">
-      <Button
-        type="button"
-        onClick={onOpenUpload}
-        className="h-[44px] w-full gap-2 rounded-[9px] bg-centrion-primary font-heading text-[14.5px] font-semibold text-white hover:bg-centrion-primary-hover"
-      >
-        <Upload className="size-[18px]" />
-        <span>Upload PDF → .md</span>
-      </Button>
+      {canUpload ? (
+        <Button
+          type="button"
+          onClick={onOpenUpload}
+          className="h-[44px] w-full gap-2 rounded-[9px] bg-centrion-primary font-heading text-[14.5px] font-semibold text-white hover:bg-centrion-primary-hover"
+        >
+          <Upload className="size-[18px]" />
+          <span>Upload PDF → .md</span>
+        </Button>
+      ) : null}
 
       <div className="relative">
         <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-slate-400" />

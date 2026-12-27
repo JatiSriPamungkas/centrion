@@ -6,16 +6,20 @@ import { SpecificationSection } from "./_components/SpecificationSection";
 import { SummaryCard } from "./_components/SummaryCard";
 
 async function DashboardContent() {
-  const { project, businessRules, endpoints, versionGroups } =
+  const { project, businessRules, endpoints, versionGroups, capabilities } =
     await getDashboardData();
 
   return (
     <div className="flex flex-col gap-6 xl:flex-row xl:items-start">
       <div className="min-w-0 flex-1 space-y-6">
-        <SummaryCard paragraphs={project.summaryParagraphs} />
+        <SummaryCard
+          paragraphs={project.summaryParagraphs}
+          canResync={capabilities.canResync}
+        />
         <SpecificationSection
           businessRules={businessRules}
           endpoints={endpoints}
+          canResync={capabilities.canResync}
         />
       </div>
 

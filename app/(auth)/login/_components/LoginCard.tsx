@@ -2,25 +2,26 @@
 
 import * as React from "react";
 import Image from "next/image";
-import { useRouter } from "next/navigation";
+import { AlertCircle, Eye, EyeOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { CentrionLogo } from "@/app/_components/CentrionLogo";
+import { loginAction, type LoginActionState } from "../actions";
 
-export function LoginCard() {
-  const router = useRouter();
-  const [email, setEmail] = React.useState("");
-  const [password, setPassword] = React.useState("");
-  const [isSubmitting, setIsSubmitting] = React.useState(false);
+const initialState: LoginActionState = { error: null };
 
-  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setIsSubmitting(true);
-    // Phase 1: Auth is not wired yet — navigate directly to /dashboard.
-    router.push("/dashboard");
-  }
+interface LoginCardProps {
+  nextPath?: string;
+}
+
+export function LoginCard({ nextPath }: LoginCardProps) {
+  const [state, formAction, isPending] = React.useActionState(
+    loginAction,
+    initialState
+  );
+  const [showPassword, setShowPassword] = React.useState(false);
 
   return (
     <Card className="relative z-10 grid w-full max-w-[1117px] grid-cols-1 gap-8 rounded-[12px] border-0 bg-[#fafcff] p-6 shadow-2xl md:grid-cols-[494px_1fr] md:gap-11 md:p-[30px_38px_30px_35px]">
@@ -49,22 +50,42 @@ export function LoginCard() {
             Centrion
           </h1>
 
-          <form onSubmit={handleSubmit} className="mt-10 space-y-6">
+          <form action={formAction} className="mt-10 space-y-6">
+            {nextPath ? (
+              <input type="hidden" name="next" value={nextPath} />
+            ) : null}
+
+            {state.error ? (
+              <div
+                role="alert"
+                className="flex items-center gap-2.5 rounded-[10px] border border-[#fecaca] bg-[#fef2f2] px-4 py-3 text-[13.5px] font-medium text-[#b91c1c]"
+              >
+                <AlertCircle className="size-4 shrink-0" />
+                <span>{state.error}</span>
+              </div>
+            ) : null}
+
             <div className="space-y-2">
               <Label
                 htmlFor="email"
-                className="font-heading text-[18px] font-bold text-[#313131]"
+                className="flex items-center gap-2 font-heading text-[18px] font-bold text-[#313131]"
               >
-                Email
+                <Image
+                  src="/images/email-icon.svg"
+                  alt=""
+                  width={25}
+                  height={25}
+                  className="size-[22px] shrink-0"
+                />
+                <span>Email</span>
               </Label>
               <Input
                 id="email"
                 name="email"
                 type="email"
+                required
                 autoComplete="email"
                 placeholder="johndoe@gmail.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
                 className="h-[51px] rounded-[10px] border-[#d9d9d9] bg-white px-5 text-[16px] text-foreground placeholder:text-[#b2b2b2] focus-visible:border-centrion-primary focus-visible:ring-centrion-primary/20"
               />
               <p className="text-[13px] text-[#313131]">
@@ -75,20 +96,41 @@ export function LoginCard() {
             <div className="space-y-2">
               <Label
                 htmlFor="password"
-                className="font-heading text-[18px] font-bold text-[#313131]"
+                className="flex items-center gap-2 font-heading text-[18px] font-bold text-[#313131]"
               >
-                Password
+                <Image
+                  src="/images/password-icon.svg"
+                  alt=""
+                  width={24}
+                  height={24}
+                  className="size-[22px] shrink-0"
+                />
+                <span>Password</span>
               </Label>
-              <Input
-                id="password"
-                name="password"
-                type="password"
-                autoComplete="current-password"
-                placeholder="********"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="h-[51px] rounded-[10px] border-[#d9d9d9] bg-white px-5 text-[16px] text-foreground placeholder:text-[#b2b2b2] focus-visible:border-centrion-primary focus-visible:ring-centrion-primary/20"
-              />
+              <div className="relative">
+                <Input
+                  id="password"
+                  name="password"
+                  type={showPassword ? "text" : "password"}
+                  required
+                  autoComplete="current-password"
+                  placeholder="********"
+                  className="h-[51px] rounded-[10px] border-[#d9d9d9] bg-white px-5 pr-12 text-[16px] text-foreground placeholder:text-[#b2b2b2] focus-visible:border-centrion-primary focus-visible:ring-centrion-primary/20"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  aria-pressed={showPassword}
+                  className="absolute top-1/2 right-3.5 -translate-y-1/2 rounded-[6px] p-1 text-[#656565] transition-colors hover:text-centrion-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-centrion-primary"
+                >
+                  {showPassword ? (
+                    <EyeOff className="size-5" />
+                  ) : (
+                    <Eye className="size-5" />
+                  )}
+                </button>
+              </div>
               <p className="text-[13px] text-[#313131]">
                 Minimal 8 karakter, harus berisi kombinasi Simbol, Huruf dan Angka.
               </p>
@@ -96,10 +138,10 @@ export function LoginCard() {
 
             <Button
               type="submit"
-              disabled={isSubmitting}
+              disabled={isPending}
               className="mt-2 h-[51px] w-full rounded-[10px] bg-centrion-primary font-heading text-[20px] font-bold text-white hover:bg-centrion-primary-hover"
             >
-              {isSubmitting ? "Signing in..." : "Login"}
+              {isPending ? "Signing in..." : "Login"}
             </Button>
           </form>
         </div>

@@ -1,5 +1,4 @@
 import "dotenv/config";
-import crypto from "node:crypto";
 import { PrismaPg } from "@prisma/adapter-pg";
 import pg from "pg";
 import { PrismaClient } from "../lib/generated/prisma/client";
@@ -19,6 +18,7 @@ import {
   MOCK_USER,
   TD_VERSION_DATASET,
 } from "../data/idms";
+import { hashPassword } from "../lib/password";
 import { computeDiffRows } from "../lib/version-diff";
 import type { VersionDataset } from "../types/centrion";
 
@@ -30,12 +30,6 @@ if (!connectionString) {
 const pool = new pg.Pool({ connectionString });
 const adapter = new PrismaPg(pool);
 const prisma = new PrismaClient({ adapter });
-
-function hashDevPassword(password: string): string {
-  const salt = crypto.randomBytes(16).toString("hex");
-  const derived = crypto.scryptSync(password, salt, 64).toString("hex");
-  return `scrypt:${salt}:${derived}`;
-}
 
 function mapChangeTag(tag?: "New" | "Breaking" | "Breaking Change"): ChangeTag {
   if (tag === "New") return "NEW";
@@ -121,8 +115,13 @@ async function seedDatasetComparisons(
 }
 
 async function main() {
-  // 1. Seed default internal user (System Analyst)
+  // 1. Seed default internal users (System Analyst + Viewer for RBAC testing)
   const devPassword = process.env.SEED_DEFAULT_PASSWORD ?? "Centrion!2026";
+  const forceResetPassword = Boolean(process.env.SEED_DEFAULT_PASSWORD);
+  const existingSa = await prisma.user.findUnique({
+    where: { email: MOCK_USER.email },
+    select: { passwordHash: true },
+  });
   const user = await prisma.user.upsert({
     where: { email: MOCK_USER.email },
     update: {
@@ -130,13 +129,43 @@ async function main() {
       role: "SA",
       avatarUrl: MOCK_USER.avatarUrl,
       status: "ACTIVE",
+      ...(forceResetPassword ||
+      !existingSa ||
+      !existingSa.passwordHash.startsWith("scrypt:")
+        ? { passwordHash: hashPassword(devPassword) }
+        : {}),
     },
     create: {
       email: MOCK_USER.email,
-      passwordHash: hashDevPassword(devPassword),
+      passwordHash: hashPassword(devPassword),
       fullName: MOCK_USER.name,
       role: "SA",
       avatarUrl: MOCK_USER.avatarUrl,
+      status: "ACTIVE",
+    },
+  });
+
+  const existingViewer = await prisma.user.findUnique({
+    where: { email: "viewer@gmail.com" },
+    select: { passwordHash: true },
+  });
+  const viewerUser = await prisma.user.upsert({
+    where: { email: "viewer@gmail.com" },
+    update: {
+      fullName: "Demo Viewer",
+      role: "VIEWER",
+      status: "ACTIVE",
+      ...(forceResetPassword ||
+      !existingViewer ||
+      !existingViewer.passwordHash.startsWith("scrypt:")
+        ? { passwordHash: hashPassword(devPassword) }
+        : {}),
+    },
+    create: {
+      email: "viewer@gmail.com",
+      passwordHash: hashPassword(devPassword),
+      fullName: "Demo Viewer",
+      role: "VIEWER",
       status: "ACTIVE",
     },
   });
@@ -160,7 +189,7 @@ async function main() {
     },
   });
 
-  // 3. Seed project membership
+  // 3. Seed project memberships
   await prisma.projectMember.upsert({
     where: {
       projectId_userId: {
@@ -173,6 +202,22 @@ async function main() {
       projectId: project.id,
       userId: user.id,
       role: "SA",
+    },
+  });
+
+  await prisma.projectMember.upsert({
+    where: {
+      projectId_userId: {
+        projectId: project.id,
+        userId: viewerUser.id,
+      },
+    },
+    update: { role: "VIEWER" },
+    create: {
+      projectId: project.id,
+      userId: viewerUser.id,
+      role: "VIEWER",
+      invitedById: user.id,
     },
   });
 

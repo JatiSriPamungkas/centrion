@@ -4,8 +4,13 @@ import { PageHeader } from "../_components/PageHeader";
 import { DocumentsWorkspace } from "./_components/DocumentsWorkspace";
 
 async function DocumentsContent() {
-  const documents = await getDocumentsData();
-  return <DocumentsWorkspace initialDocuments={documents} />;
+  const { documents, capabilities } = await getDocumentsData();
+  return (
+    <DocumentsWorkspace
+      initialDocuments={documents}
+      capabilities={capabilities}
+    />
+  );
 }
 
 function DocumentsFallback() {

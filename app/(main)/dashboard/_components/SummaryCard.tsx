@@ -9,13 +9,17 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 interface SummaryCardProps {
   paragraphs: string[];
+  canResync?: boolean;
 }
 
-export function SummaryCard({ paragraphs }: SummaryCardProps) {
+export function SummaryCard({
+  paragraphs,
+  canResync = false,
+}: SummaryCardProps) {
   const [syncing, setSyncing] = React.useState(false);
 
   function handleResync() {
-    if (syncing) return;
+    if (!canResync || syncing) return;
     setSyncing(true);
     setTimeout(() => {
       setSyncing(false);
@@ -30,17 +34,19 @@ export function SummaryCard({ paragraphs }: SummaryCardProps) {
           <Sparkles className="size-[22px] fill-centrion-amber text-centrion-amber" />
           <span>Summary</span>
         </CardTitle>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={handleResync}
-          disabled={syncing}
-          className="h-[38px] gap-2 rounded-[8px] border-centrion-sky/70 bg-white px-3.5 text-[13px] font-semibold text-centrion-primary hover:bg-[#eff6ff] hover:text-centrion-primary"
-        >
-          <RefreshCw className={cn("size-4", syncing && "animate-spin")} />
-          <span>{syncing ? "Syncing..." : "Resync"}</span>
-        </Button>
+        {canResync ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={handleResync}
+            disabled={syncing}
+            className="h-[38px] gap-2 rounded-[8px] border-centrion-sky/70 bg-white px-3.5 text-[13px] font-semibold text-centrion-primary hover:bg-[#eff6ff] hover:text-centrion-primary"
+          >
+            <RefreshCw className={cn("size-4", syncing && "animate-spin")} />
+            <span>{syncing ? "Syncing..." : "Resync"}</span>
+          </Button>
+        ) : null}
       </CardHeader>
       <CardContent className="space-y-4 px-6 text-[15px] leading-[1.7] text-[#1e293b] sm:text-[15.5px]">
         {paragraphs.map((paragraph, index) => (

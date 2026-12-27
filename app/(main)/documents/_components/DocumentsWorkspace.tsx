@@ -4,6 +4,7 @@ import * as React from "react";
 import { Check, Eye, Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import type { ProjectCapabilities } from "@/lib/rbac";
 import type { DocumentItem } from "@/types/centrion";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -18,10 +19,12 @@ import { UploadPdfDialog } from "./UploadPdfDialog";
 
 interface DocumentsWorkspaceProps {
   initialDocuments: DocumentItem[];
+  capabilities: ProjectCapabilities;
 }
 
 export function DocumentsWorkspace({
   initialDocuments,
+  capabilities,
 }: DocumentsWorkspaceProps) {
   const [documents, setDocuments] = React.useState<DocumentItem[]>(initialDocuments);
   const [selectedId, setSelectedId] = React.useState<string | null>(
@@ -40,6 +43,7 @@ export function DocumentsWorkspace({
     [documents, selectedId]
   );
 
+  const effectiveMode = capabilities.canEditDocument ? mode : "preview";
   const isDirty = selectedDoc !== null && draftMarkdown !== selectedDoc.markdown;
 
   const filteredDocuments = React.useMemo(() => {
@@ -63,7 +67,7 @@ export function DocumentsWorkspace({
   }
 
   function handleSave() {
-    if (!selectedDoc) return;
+    if (!capabilities.canEditDocument || !selectedDoc) return;
     setDocuments((prev) =>
       prev.map((doc) =>
         doc.id === selectedDoc.id ? { ...doc, markdown: draftMarkdown } : doc
@@ -73,7 +77,7 @@ export function DocumentsWorkspace({
   }
 
   function handleDelete() {
-    if (!selectedDoc) return;
+    if (!capabilities.canDeleteDocument || !selectedDoc) return;
     const removedName = selectedDoc.filename;
     const remaining = documents.filter((doc) => doc.id !== selectedDoc.id);
     setDocuments(remaining);
@@ -83,6 +87,7 @@ export function DocumentsWorkspace({
   }
 
   function handleUploadCreated(doc: DocumentItem) {
+    if (!capabilities.canUploadDocument) return;
     setDocuments((prev) => [doc, ...prev]);
     setFilter("ALL");
     setSearchQuery("");
@@ -105,6 +110,7 @@ export function DocumentsWorkspace({
             onSearchChange={setSearchQuery}
             onSelect={handleSelect}
             onOpenUpload={() => setUploadOpen(true)}
+            canUpload={capabilities.canUploadDocument}
           />
 
           <div className="flex min-w-0 flex-1 flex-col">
@@ -116,77 +122,86 @@ export function DocumentsWorkspace({
                     {selectedDoc.filename}
                   </p>
 
-                  <div className="flex flex-wrap items-center gap-2">
-                    {/* Edit / Preview toggle */}
-                    <div className="flex items-center rounded-[7px] border border-centrion-line bg-[#f1f5f9] p-0.5">
-                      <button
-                        type="button"
-                        onClick={() => setMode("edit")}
-                        aria-label="Edit Markdown"
-                        className={cn(
-                          "flex size-7 items-center justify-center rounded-[5px] transition-colors",
-                          mode === "edit"
-                            ? "bg-centrion-primary text-white"
-                            : "text-[#475569] hover:text-centrion-primary"
-                        )}
-                      >
-                        <Pencil className="size-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setMode("preview")}
-                        aria-label="Preview Markdown"
-                        className={cn(
-                          "flex size-7 items-center justify-center rounded-[5px] transition-colors",
-                          mode === "preview"
-                            ? "bg-centrion-primary text-white"
-                            : "text-[#475569] hover:text-centrion-primary"
-                        )}
-                      >
-                        <Eye className="size-3.5" />
-                      </button>
+                  {capabilities.canEditDocument ||
+                  capabilities.canDeleteDocument ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                      {capabilities.canEditDocument ? (
+                        <>
+                          {/* Edit / Preview toggle */}
+                          <div className="flex items-center rounded-[7px] border border-centrion-line bg-[#f1f5f9] p-0.5">
+                            <button
+                              type="button"
+                              onClick={() => setMode("edit")}
+                              aria-label="Edit Markdown"
+                              className={cn(
+                                "flex size-7 items-center justify-center rounded-[5px] transition-colors",
+                                effectiveMode === "edit"
+                                  ? "bg-centrion-primary text-white"
+                                  : "text-[#475569] hover:text-centrion-primary"
+                              )}
+                            >
+                              <Pencil className="size-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setMode("preview")}
+                              aria-label="Preview Markdown"
+                              className={cn(
+                                "flex size-7 items-center justify-center rounded-[5px] transition-colors",
+                                effectiveMode === "preview"
+                                  ? "bg-centrion-primary text-white"
+                                  : "text-[#475569] hover:text-centrion-primary"
+                              )}
+                            >
+                              <Eye className="size-3.5" />
+                            </button>
+                          </div>
+
+                          <Badge
+                            variant="outline"
+                            className={cn(
+                              "h-8 gap-1.5 rounded-[7px] px-3 text-[12.5px] font-semibold",
+                              isDirty
+                                ? "border-[#fde68a] bg-[#fef3c7] text-[#92400e]"
+                                : "border-[#bbf7d0] bg-[#dcfce7] text-[#15803d]"
+                            )}
+                          >
+                            <Check className="size-3.5" />
+                            <span>{isDirty ? "Unsaved" : "Saved"}</span>
+                          </Badge>
+
+                          <Button
+                            type="button"
+                            size="sm"
+                            onClick={handleSave}
+                            disabled={!isDirty}
+                            className="h-9 gap-1.5 rounded-[8px] bg-centrion-primary px-3.5 text-[13px] font-semibold text-white hover:bg-centrion-primary-hover disabled:opacity-70"
+                          >
+                            <Check className="size-4" />
+                            <span>Save</span>
+                          </Button>
+                        </>
+                      ) : null}
+
+                      {capabilities.canDeleteDocument ? (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="icon"
+                          onClick={handleDelete}
+                          aria-label={`Delete ${selectedDoc.filename}`}
+                          className="size-9 rounded-[8px] border-[#fecaca] bg-[#fef2f2] text-[#b91c1c] hover:bg-[#fee2e2] hover:text-[#991b1b]"
+                        >
+                          <Trash2 className="size-4" />
+                        </Button>
+                      ) : null}
                     </div>
-
-                    <Badge
-                      variant="outline"
-                      className={cn(
-                        "h-8 gap-1.5 rounded-[7px] px-3 text-[12.5px] font-semibold",
-                        isDirty
-                          ? "border-[#fde68a] bg-[#fef3c7] text-[#92400e]"
-                          : "border-[#bbf7d0] bg-[#dcfce7] text-[#15803d]"
-                      )}
-                    >
-                      <Check className="size-3.5" />
-                      <span>{isDirty ? "Unsaved" : "Saved"}</span>
-                    </Badge>
-
-                    <Button
-                      type="button"
-                      size="sm"
-                      onClick={handleSave}
-                      disabled={!isDirty}
-                      className="h-9 gap-1.5 rounded-[8px] bg-centrion-primary px-3.5 text-[13px] font-semibold text-white hover:bg-centrion-primary-hover disabled:opacity-70"
-                    >
-                      <Check className="size-4" />
-                      <span>Save</span>
-                    </Button>
-
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="icon"
-                      onClick={handleDelete}
-                      aria-label={`Delete ${selectedDoc.filename}`}
-                      className="size-9 rounded-[8px] border-[#fecaca] bg-[#fef2f2] text-[#b91c1c] hover:bg-[#fee2e2] hover:text-[#991b1b]"
-                    >
-                      <Trash2 className="size-4" />
-                    </Button>
-                  </div>
+                  ) : null}
                 </div>
 
                 {/* Body: Preview or Markdown Editor */}
                 <div className="flex-1 overflow-y-auto bg-white">
-                  {mode === "preview" ? (
+                  {effectiveMode === "preview" ? (
                     <MarkdownPreview
                       markdown={draftMarkdown}
                       versionLabel={selectedDoc.versionLabel}
@@ -211,27 +226,32 @@ export function DocumentsWorkspace({
                   No document selected
                 </p>
                 <p className="max-w-sm text-[13px] text-muted-foreground">
-                  Choose a Markdown file from the list or upload a PDF to create
-                  a new mock SSOT document.
+                  {capabilities.canUploadDocument
+                    ? "Choose a Markdown file from the list or upload a PDF to create a new mock SSOT document."
+                    : "Choose a Markdown file from the list to review the SSOT document."}
                 </p>
-                <Button
-                  type="button"
-                  onClick={() => setUploadOpen(true)}
-                  className="bg-centrion-primary text-white hover:bg-centrion-primary-hover"
-                >
-                  Upload PDF → .md
-                </Button>
+                {capabilities.canUploadDocument ? (
+                  <Button
+                    type="button"
+                    onClick={() => setUploadOpen(true)}
+                    className="bg-centrion-primary text-white hover:bg-centrion-primary-hover"
+                  >
+                    Upload PDF → .md
+                  </Button>
+                ) : null}
               </div>
             )}
           </div>
         </div>
       </Card>
 
-      <UploadPdfDialog
-        open={uploadOpen}
-        onOpenChange={setUploadOpen}
-        onCreate={handleUploadCreated}
-      />
+      {capabilities.canUploadDocument ? (
+        <UploadPdfDialog
+          open={uploadOpen}
+          onOpenChange={setUploadOpen}
+          onCreate={handleUploadCreated}
+        />
+      ) : null}
     </>
   );
 }

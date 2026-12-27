@@ -1,5 +1,10 @@
-import { connection } from "next/server";
+import { requireSessionUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import {
+  getProjectCapabilities,
+  ROLE_DISPLAY_LABELS,
+  type ProjectCapabilities,
+} from "@/lib/rbac";
 import type {
   ApiBodyField,
   ApiEndpoint,
@@ -15,15 +20,6 @@ import type {
   UserProfile,
   VersionDataset,
 } from "@/types/centrion";
-
-const ROLE_DISPLAY_LABELS: Record<string, string> = {
-  ADMIN: "Administrator",
-  SA: "System Analyst",
-  PM: "Project Manager",
-  DEVELOPER: "Developer",
-  QA: "QA Engineer",
-  VIEWER: "Viewer",
-};
 
 function formatRelativeTime(date: Date): string {
   const diffMs = Date.now() - date.getTime();
@@ -71,42 +67,50 @@ function mapPrismaDiffStatus(status: string): DiffStatus {
   }
 }
 
-async function getActiveProjectRecord() {
-  const project = await prisma.project.findFirst({
-    where: { status: "ACTIVE" },
-    orderBy: { createdAt: "asc" },
+async function getAuthorizedProjectContext() {
+  const user = await requireSessionUser();
+
+  if (user.role === "ADMIN") {
+    const project = await prisma.project.findFirst({
+      where: { status: "ACTIVE" },
+      orderBy: { createdAt: "asc" },
+    });
+    if (!project) {
+      throw new Error("No active project found in database.");
+    }
+    return {
+      user,
+      project,
+      projectRole: "OWNER" as const,
+      capabilities: getProjectCapabilities(user.role, "OWNER"),
+    };
+  }
+
+  const membership = await prisma.projectMember.findFirst({
+    where: {
+      userId: user.id,
+      project: { status: "ACTIVE" },
+    },
+    orderBy: { joinedAt: "asc" },
+    include: { project: true },
   });
 
-  if (!project) {
+  if (!membership) {
     throw new Error(
-      "No active project found in database. Run `npx prisma db seed` to seed the IDMS reference project."
+      "Your account is not assigned to any active project yet. Ask a project owner or System Analyst for an invitation."
     );
   }
 
-  return project;
+  return {
+    user,
+    project: membership.project,
+    projectRole: membership.role,
+    capabilities: getProjectCapabilities(user.role, membership.role),
+  };
 }
 
 export async function getActiveUserProfile(): Promise<UserProfile> {
-  await connection();
-  const user = await prisma.user.findFirst({
-    where: { status: "ACTIVE" },
-    orderBy: { createdAt: "asc" },
-    select: {
-      fullName: true,
-      role: true,
-      email: true,
-      avatarUrl: true,
-    },
-  });
-
-  if (!user) {
-    return {
-      name: "Centrion User",
-      role: "Viewer",
-      email: "user@centrion.local",
-      avatarUrl: "/images/avatar-user.webp",
-    };
-  }
+  const user = await requireSessionUser();
 
   return {
     name: user.fullName,
@@ -121,11 +125,12 @@ export interface DashboardData {
   businessRules: BusinessRule[];
   endpoints: ApiEndpoint[];
   versionGroups: MiniVersionGroup[];
+  capabilities: ProjectCapabilities;
 }
 
 export async function getDashboardData(): Promise<DashboardData> {
-  await connection();
-  const activeProject = await getActiveProjectRecord();
+  const { project: activeProject, capabilities } =
+    await getAuthorizedProjectContext();
 
   const [environments, currentSummary, rules, endpoints, docs] =
     await Promise.all([
@@ -267,7 +272,6 @@ export async function getDashboardData(): Promise<DashboardData> {
       href,
     }));
 
-    // Display first 2 baseline nodes side-by-side, remaining nodes stacked cleanly.
     const rows =
       nodes.length <= 2
         ? nodes.length > 0
@@ -283,46 +287,58 @@ export async function getDashboardData(): Promise<DashboardData> {
     };
   };
 
-  const versionGroups: MiniVersionGroup[] = [
-    buildMiniGroup("FD", "Functional Design (FD)", "/versioning/fd"),
-    buildMiniGroup("TD", "Technical Design (TD)", "/versioning/td"),
-  ];
-
   return {
     project,
     businessRules,
     endpoints: mappedEndpoints,
-    versionGroups,
+    versionGroups: [
+      buildMiniGroup("FD", "Functional Design (FD)", "/versioning/fd"),
+      buildMiniGroup("TD", "Technical Design (TD)", "/versioning/td"),
+    ],
+    capabilities,
   };
 }
 
-export async function getDocumentsData(): Promise<DocumentItem[]> {
-  await connection();
-  const activeProject = await getActiveProjectRecord();
+export interface DocumentsPageData {
+  documents: DocumentItem[];
+  capabilities: ProjectCapabilities;
+}
+
+export async function getDocumentsData(): Promise<DocumentsPageData> {
+  const { project: activeProject, capabilities } =
+    await getAuthorizedProjectContext();
 
   const docs = await prisma.document.findMany({
     where: { projectId: activeProject.id },
     orderBy: [{ kind: "asc" }, { effectiveDate: "desc" }, { timelineOrder: "desc" }],
   });
 
-  return docs.map((doc) => ({
-    id: doc.id,
-    filename: doc.filename,
-    kind: doc.kind,
-    versionLabel: doc.versionLabel,
-    status: doc.status === "READY" ? "Ready" : "Draft",
-    sourcePdf: doc.sourcePdfName ?? `${doc.filename}.pdf`,
-    dateLabel: formatDateId(doc.effectiveDate ?? doc.createdAt),
-    title: doc.title,
-    markdown: doc.markdownContent,
-  }));
+  return {
+    documents: docs.map((doc) => ({
+      id: doc.id,
+      filename: doc.filename,
+      kind: doc.kind,
+      versionLabel: doc.versionLabel,
+      status: doc.status === "READY" ? "Ready" : "Draft",
+      sourcePdf: doc.sourcePdfName ?? `${doc.filename}.pdf`,
+      dateLabel: formatDateId(doc.effectiveDate ?? doc.createdAt),
+      title: doc.title,
+      markdown: doc.markdownContent,
+    })),
+    capabilities,
+  };
+}
+
+export interface VersionPageData {
+  dataset: VersionDataset;
+  capabilities: ProjectCapabilities;
 }
 
 export async function getVersionDataset(
   kind: DocumentKind
-): Promise<VersionDataset> {
-  await connection();
-  const activeProject = await getActiveProjectRecord();
+): Promise<VersionPageData> {
+  const { project: activeProject, capabilities } =
+    await getAuthorizedProjectContext();
 
   const [docs, comparisons] = await Promise.all([
     prisma.document.findMany({
@@ -353,7 +369,6 @@ export async function getVersionDataset(
 
   const versionByDocId = new Map(versions.map((v) => [v.docId, v.version]));
 
-  // Reconstruct per-field value history across all versions from cached comparisons
   const rowMap = new Map<string, DiffRow>();
   for (const comparison of comparisons) {
     const srcVer = versionByDocId.get(comparison.sourceDocumentId);
@@ -398,24 +413,27 @@ export async function getVersionDataset(
     : versionIds[versionIds.length - 1] ?? "";
 
   return {
-    kind,
-    title: "Document Version",
-    subtitle:
-      kind === "FD"
-        ? `Compare Functional Design (FD) revisions, business rules, and screen behaviors across ${activeProject.code} versions.`
-        : "Compare Technical Document (TD) revisions, API endpoints, payloads, and linked FD metadata across versions.",
-    breadcrumbLabel: kind === "FD" ? "Functional Design" : "Technical Document",
-    sourceLabelPrefix: kind,
-    totalVersionCount: versions.length,
-    defaultSourceId,
-    defaultTargetId,
-    versions: versions.map(({ id, version, title, date, isoDate }) => ({
-      id,
-      version,
-      title,
-      date,
-      isoDate,
-    })),
-    rows: Array.from(rowMap.values()),
+    dataset: {
+      kind,
+      title: "Document Version",
+      subtitle:
+        kind === "FD"
+          ? `Compare Functional Design (FD) revisions, business rules, and screen behaviors across ${activeProject.code} versions.`
+          : "Compare Technical Document (TD) revisions, API endpoints, payloads, and linked FD metadata across versions.",
+      breadcrumbLabel: kind === "FD" ? "Functional Design" : "Technical Document",
+      sourceLabelPrefix: kind,
+      totalVersionCount: versions.length,
+      defaultSourceId,
+      defaultTargetId,
+      versions: versions.map(({ id, version, title, date, isoDate }) => ({
+        id,
+        version,
+        title,
+        date,
+        isoDate,
+      })),
+      rows: Array.from(rowMap.values()),
+    },
+    capabilities,
   };
 }

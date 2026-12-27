@@ -11,7 +11,7 @@ import type {
 export const MOCK_USER: UserProfile = {
   name: "Jati Sri Pamungkas",
   role: "System Analyst",
-  email: "jati.pamungkas@centrion.local",
+  email: "jati@gmail.com",
   avatarUrl: "/images/avatar-user.webp",
 };
 
