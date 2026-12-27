@@ -38,7 +38,7 @@ function renderStatusBadge(status: DiffStatus) {
     return (
       <Badge
         variant="outline"
-        className="mt-2 h-5 rounded-[5px] border-[#bbf7d0] bg-[#dcfce7] px-2 text-[10px] font-bold tracking-wide text-[#15803d]"
+        className="mt-2 h-[22px] rounded-[6px] border-[#bbf7d0] bg-[#dcfce7] px-2.5 text-[11px] font-bold tracking-wide text-[#15803d]"
       >
         + ADDED
       </Badge>
@@ -48,7 +48,7 @@ function renderStatusBadge(status: DiffStatus) {
     return (
       <Badge
         variant="outline"
-        className="mt-2 h-5 rounded-[5px] border-[#fde68a] bg-[#fef3c7] px-2 text-[10px] font-bold tracking-wide text-[#b45309]"
+        className="mt-2 h-[22px] rounded-[6px] border-[#fde68a] bg-[#fef3c7] px-2.5 text-[11px] font-bold tracking-wide text-[#b45309]"
       >
         ~ MODIFIED
       </Badge>
@@ -58,7 +58,7 @@ function renderStatusBadge(status: DiffStatus) {
     return (
       <Badge
         variant="outline"
-        className="mt-2 h-5 rounded-[5px] border-[#fecaca] bg-[#fee2e2] px-2 text-[10px] font-bold tracking-wide text-[#b91c1c]"
+        className="mt-2 h-[22px] rounded-[6px] border-[#fecaca] bg-[#fee2e2] px-2.5 text-[11px] font-bold tracking-wide text-[#b91c1c]"
       >
         ! BREAKING
       </Badge>
@@ -78,25 +78,25 @@ export function VersionDiffTable({
       <Table>
         <TableHeader className="bg-[#f8f9ff]">
           <TableRow className="border-centrion-line hover:bg-[#f8f9ff]">
-            <TableHead className="w-[260px] px-5 py-3 text-[12.5px] font-bold text-centrion-primary">
+            <TableHead className="w-[286px] px-5 py-3.5 text-[14px] font-bold text-centrion-primary">
               Section / Field
             </TableHead>
-            <TableHead className="border-l border-centrion-line px-4.5 py-3">
+            <TableHead className="border-l border-centrion-line px-5 py-3.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[12.5px] font-bold text-[#334155]">
+                <span className="text-[14px] font-bold text-[#334155]">
                   {prefix} {source.version} (Source)
                 </span>
-                <span className="font-sans text-[11px] font-normal text-[#64748b]">
+                <span className="font-sans text-[12px] font-normal text-[#64748b]">
                   {source.isoDate}
                 </span>
               </div>
             </TableHead>
-            <TableHead className="border-l border-centrion-line px-4.5 py-3">
+            <TableHead className="border-l border-centrion-line px-5 py-3.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[12.5px] font-bold text-centrion-primary">
+                <span className="text-[14px] font-bold text-centrion-primary">
                   {prefix} {target.version} (Target)
                 </span>
-                <span className="font-sans text-[11px] font-normal text-[#64748b]">
+                <span className="font-sans text-[12px] font-normal text-[#64748b]">
                   {target.isoDate}
                 </span>
               </div>
@@ -111,11 +111,11 @@ export function VersionDiffTable({
                 key={row.id}
                 className="border-centrion-line hover:bg-transparent"
               >
-                <TableCell className="whitespace-normal bg-white px-5 py-4 align-top">
-                  <p className="text-[10px] font-semibold tracking-wider text-[#64748b] uppercase">
+                <TableCell className="whitespace-normal bg-white px-5 py-4.5 align-top">
+                  <p className="text-[11px] font-semibold tracking-wider text-[#64748b] uppercase">
                     {row.category}
                   </p>
-                  <p className="mt-1 font-heading text-[13.5px] font-bold text-centrion-primary">
+                  <p className="mt-1 font-heading text-[15px] font-bold text-centrion-primary">
                     {row.field}
                   </p>
                   {renderStatusBadge(status)}
@@ -123,7 +123,7 @@ export function VersionDiffTable({
 
                 <TableCell
                   className={cn(
-                    "whitespace-normal border-l border-centrion-line px-4.5 py-4 align-top text-[13px] leading-relaxed",
+                    "whitespace-normal border-l border-centrion-line px-5 py-4.5 align-top text-[14.5px] leading-relaxed",
                     ROW_SOURCE_STYLES[status]
                   )}
                 >
@@ -132,7 +132,7 @@ export function VersionDiffTable({
 
                 <TableCell
                   className={cn(
-                    "whitespace-normal border-l border-centrion-line px-4.5 py-4 align-top text-[13px] leading-relaxed",
+                    "whitespace-normal border-l border-centrion-line px-5 py-4.5 align-top text-[14.5px] leading-relaxed",
                     ROW_TARGET_STYLES[status]
                   )}
                 >

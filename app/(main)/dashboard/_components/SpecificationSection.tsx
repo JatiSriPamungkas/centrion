@@ -71,13 +71,13 @@ export function SpecificationSection({
     <section className="space-y-4">
       {/* Section Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="flex items-center gap-2.5 font-heading text-[20px] font-bold text-centrion-primary sm:text-[22px]">
+        <h2 className="flex items-center gap-2.5 font-heading text-[22px] font-bold text-centrion-primary sm:text-[24px]">
           <Image
             src="/images/specification-icon.svg"
             alt=""
-            width={23}
-            height={24}
-            className="h-6 w-[23px] shrink-0"
+            width={25}
+            height={26}
+            className="h-[26px] w-[25px] shrink-0"
           />
           <span>Specification</span>
         </h2>
@@ -88,9 +88,9 @@ export function SpecificationSection({
           size="sm"
           onClick={handleResync}
           disabled={syncing}
-          className="h-[34px] gap-1.5 rounded-[8px] border-centrion-sky/70 bg-white px-3 text-[12px] font-semibold text-centrion-primary hover:bg-[#eff6ff] hover:text-centrion-primary"
+          className="h-[38px] gap-2 rounded-[8px] border-centrion-sky/70 bg-white px-3.5 text-[13px] font-semibold text-centrion-primary hover:bg-[#eff6ff] hover:text-centrion-primary"
         >
-          <RefreshCw className={cn("size-3.5", syncing && "animate-spin")} />
+          <RefreshCw className={cn("size-4", syncing && "animate-spin")} />
           <span>{syncing ? "Syncing..." : "Resync"}</span>
         </Button>
       </div>
@@ -102,28 +102,28 @@ export function SpecificationSection({
         className="gap-4"
       >
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <TabsList className="h-[34px] rounded-[8px] bg-centrion-sidebar/90 p-1">
+          <TabsList className="h-[38px] rounded-[9px] bg-centrion-sidebar/90 p-1">
             <TabsTrigger
               value="rules"
-              className="h-[26px] rounded-[6px] px-3.5 text-[12.5px] font-medium text-centrion-deep/75 data-active:bg-centrion-active data-active:font-semibold data-active:text-centrion-primary data-active:shadow-none"
+              className="h-[30px] rounded-[7px] px-4 text-[13.5px] font-medium text-centrion-deep/75 data-active:bg-centrion-active data-active:font-semibold data-active:text-centrion-primary data-active:shadow-none"
             >
               Business Rules
             </TabsTrigger>
             <TabsTrigger
               value="api"
-              className="h-[26px] rounded-[6px] px-3.5 text-[12.5px] font-medium text-centrion-deep/75 data-active:bg-centrion-active data-active:font-semibold data-active:text-centrion-primary data-active:shadow-none"
+              className="h-[30px] rounded-[7px] px-4 text-[13.5px] font-medium text-centrion-deep/75 data-active:bg-centrion-active data-active:font-semibold data-active:text-centrion-primary data-active:shadow-none"
             >
               API &amp; Payload
             </TabsTrigger>
           </TabsList>
 
-          <div className="relative w-full sm:w-[280px]">
+          <div className="relative w-full sm:w-[308px]">
             <Image
               src="/images/search-icon.svg"
               alt=""
-              width={16}
-              height={16}
-              className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
+              width={18}
+              height={18}
+              className="pointer-events-none absolute top-1/2 left-3.5 size-[18px] -translate-y-1/2"
             />
             <Input
               type="search"
@@ -134,7 +134,7 @@ export function SpecificationSection({
                   ? "Search rules, ID, or menu..."
                   : "Search endpoint or field..."
               }
-              className="h-[38px] rounded-[8px] border-centrion-line bg-white pl-9 text-[13px] placeholder:text-slate-400 focus-visible:border-centrion-primary focus-visible:ring-centrion-primary/20"
+              className="h-[42px] rounded-[9px] border-centrion-line bg-white pl-10 text-[14.5px] placeholder:text-slate-400 focus-visible:border-centrion-primary focus-visible:ring-centrion-primary/20"
             />
           </div>
         </div>
@@ -145,16 +145,16 @@ export function SpecificationSection({
             <Table>
               <TableHeader className="bg-[#f8f9ff]">
                 <TableRow className="border-centrion-line hover:bg-[#f8f9ff]">
-                  <TableHead className="w-[100px] pl-5 text-[13px] font-bold text-centrion-primary">
+                  <TableHead className="w-[110px] pl-5 text-[14px] font-bold text-centrion-primary">
                     ID
                   </TableHead>
-                  <TableHead className="w-[180px] text-[13px] font-bold text-centrion-primary">
+                  <TableHead className="w-[196px] text-[14px] font-bold text-centrion-primary">
                     Menu
                   </TableHead>
-                  <TableHead className="text-[13px] font-bold text-centrion-primary">
+                  <TableHead className="text-[14px] font-bold text-centrion-primary">
                     Description
                   </TableHead>
-                  <TableHead className="pr-5 text-[13px] font-bold text-centrion-primary">
+                  <TableHead className="pr-5 text-[14px] font-bold text-centrion-primary">
                     Message
                   </TableHead>
                 </TableRow>
@@ -163,16 +163,16 @@ export function SpecificationSection({
                 {filteredRules.length > 0 ? (
                   filteredRules.map((rule) => (
                     <TableRow key={rule.id} className="border-centrion-line">
-                      <TableCell className="pl-5 font-sans text-[13px] font-semibold text-centrion-deep">
+                      <TableCell className="pl-5 font-sans text-[14px] font-semibold text-centrion-deep">
                         {rule.id}
                       </TableCell>
-                      <TableCell className="font-medium text-[#1e293b]">
+                      <TableCell className="text-[14.5px] font-medium text-[#1e293b]">
                         {rule.menu}
                       </TableCell>
-                      <TableCell className="whitespace-normal text-[13px] text-[#334155]">
+                      <TableCell className="whitespace-normal text-[14.5px] text-[#334155]">
                         {rule.description}
                       </TableCell>
-                      <TableCell className="whitespace-normal pr-5 text-[13px] text-[#475569]">
+                      <TableCell className="whitespace-normal pr-5 text-[14.5px] text-[#475569]">
                         {rule.message}
                       </TableCell>
                     </TableRow>

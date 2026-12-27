@@ -54,7 +54,7 @@ export function VersionWorkspace({ dataset }: VersionWorkspaceProps) {
         action={
           <Button
             asChild
-            className="h-[38px] gap-1.5 rounded-[8px] bg-centrion-primary px-4 font-heading text-[13px] font-semibold text-white hover:bg-centrion-primary-hover"
+            className="h-[42px] gap-2 rounded-[9px] bg-centrion-primary px-4.5 font-heading text-[14.5px] font-semibold text-white hover:bg-centrion-primary-hover"
           >
             <Link href="/documents">
               <Plus className="size-4" />

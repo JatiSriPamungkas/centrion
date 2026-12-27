@@ -14,55 +14,55 @@ export function ProjectRightRail({
   versionGroups,
 }: ProjectRightRailProps) {
   return (
-    <aside className="flex w-full shrink-0 flex-col gap-4 xl:w-[320px] 2xl:w-[348px]">
+    <aside className="flex w-full shrink-0 flex-col gap-5 xl:w-[350px] 2xl:w-[382px]">
       {/* Active Project Card */}
-      <Card className="rounded-[12px] border border-centrion-line bg-white py-5 shadow-none">
-        <CardHeader className="px-5 pb-2">
-          <CardTitle className="flex items-center gap-2.5 font-heading text-[16px] font-bold text-centrion-primary">
+      <Card className="rounded-[13px] border border-centrion-line bg-white py-5 shadow-none">
+        <CardHeader className="px-6 pb-2">
+          <CardTitle className="flex items-center gap-2.5 font-heading text-[18px] font-bold text-centrion-primary">
             <Image
               src="/images/active-project-icon.svg"
               alt=""
-              width={20}
-              height={20}
-              className="size-5 shrink-0"
+              width={22}
+              height={22}
+              className="size-[22px] shrink-0"
             />
             <span>Active Project</span>
           </CardTitle>
         </CardHeader>
-        <CardContent className="px-5 pt-1">
-          <p className="font-heading text-[30px] leading-none font-extrabold tracking-tight text-centrion-primary">
+        <CardContent className="px-6 pt-1">
+          <p className="font-heading text-[34px] leading-none font-extrabold tracking-tight text-centrion-primary">
             {project.code}
           </p>
-          <p className="mt-1.5 text-[12px] text-muted-foreground">
+          <p className="mt-1.5 text-[13.5px] text-muted-foreground">
             {project.name}
           </p>
-          <p className="mt-4 text-right text-[12px] font-medium text-centrion-primary/80">
+          <p className="mt-4 text-right text-[13px] font-medium text-centrion-primary/80">
             {project.updatedAgo}
           </p>
         </CardContent>
       </Card>
 
       {/* Environment Links Card */}
-      <Card className="rounded-[12px] border border-centrion-line bg-white py-5 shadow-none">
-        <CardContent className="space-y-4 px-5">
+      <Card className="rounded-[13px] border border-centrion-line bg-white py-5 shadow-none">
+        <CardContent className="space-y-4 px-6">
           {project.environments.map((env) => (
             <div key={env.id} className="space-y-1">
-              <div className="flex items-center gap-2.5 text-[14px] font-bold text-centrion-primary">
+              <div className="flex items-center gap-2.5 text-[15.5px] font-bold text-centrion-primary">
                 {env.kind === "development" ? (
                   <Image
                     src="/images/development-link-icon.svg"
                     alt=""
-                    width={20}
-                    height={19}
-                    className="h-[19px] w-5 shrink-0"
+                    width={22}
+                    height={21}
+                    className="h-[21px] w-[22px] shrink-0"
                   />
                 ) : (
                   <Image
                     src="/images/production-link-icon.svg"
                     alt=""
-                    width={18}
-                    height={20}
-                    className="h-5 w-[18px] shrink-0"
+                    width={20}
+                    height={22}
+                    className="h-[22px] w-5 shrink-0"
                   />
                 )}
                 <span>{env.label}</span>
@@ -71,10 +71,10 @@ export function ProjectRightRail({
                 href={env.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="group flex items-center justify-between gap-2 text-[12.5px] text-[#334155] transition-colors hover:text-centrion-primary"
+                className="group flex items-center justify-between gap-2 text-[14px] text-[#334155] transition-colors hover:text-centrion-primary"
               >
                 <span className="truncate">{env.url}</span>
-                <ExternalLink className="size-3.5 shrink-0 text-centrion-amber transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                <ExternalLink className="size-4 shrink-0 text-centrion-amber transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
               </a>
             </div>
           ))}
@@ -82,23 +82,23 @@ export function ProjectRightRail({
       </Card>
 
       {/* Document Version Timeline Card */}
-      <Card className="rounded-[12px] border border-centrion-line bg-white py-5 shadow-none">
-        <CardHeader className="px-5 pb-3">
-          <CardTitle className="flex items-center gap-2.5 font-heading text-[16px] font-bold text-centrion-primary">
+      <Card className="rounded-[13px] border border-centrion-line bg-white py-5 shadow-none">
+        <CardHeader className="px-6 pb-3">
+          <CardTitle className="flex items-center gap-2.5 font-heading text-[18px] font-bold text-centrion-primary">
             <Image
               src="/images/document-flow-version-icon.svg"
               alt=""
-              width={20}
-              height={21}
-              className="h-[21px] w-5 shrink-0"
+              width={22}
+              height={23}
+              className="h-[23px] w-[22px] shrink-0"
             />
             <span>Document Version</span>
           </CardTitle>
         </CardHeader>
-        <CardContent className="space-y-6 px-5">
+        <CardContent className="space-y-6 px-6">
           {versionGroups.map((group) => (
             <div key={group.id} className="space-y-3">
-              <p className="text-[12.5px] font-bold text-centrion-primary">
+              <p className="text-[14px] font-bold text-centrion-primary">
                 {group.label}
               </p>
               <div className="relative space-y-2.5 pl-6">
@@ -128,14 +128,14 @@ export function ProjectRightRail({
                           className="group flex flex-col justify-between rounded-[7px] border border-centrion-sky bg-[#eff6ff] p-2 transition-colors hover:border-centrion-primary hover:bg-[#e0eefe]"
                         >
                           <div>
-                            <p className="truncate font-heading text-[10.5px] font-bold text-centrion-primary">
+                            <p className="truncate font-heading text-[11.5px] font-bold text-centrion-primary">
                               {node.title}
                             </p>
-                            <p className="mt-0.5 line-clamp-2 text-[9.5px] leading-snug text-[#334155]">
+                            <p className="mt-0.5 line-clamp-2 text-[10.5px] leading-snug text-[#334155]">
                               {node.description}
                             </p>
                           </div>
-                          <p className="mt-1.5 text-right text-[8.5px] font-medium text-centrion-primary/80">
+                          <p className="mt-1.5 text-right text-[9.5px] font-medium text-centrion-primary/80">
                             {node.date}
                           </p>
                         </Link>

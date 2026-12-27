@@ -136,12 +136,12 @@ export function MarkdownPreview({
           const showMeta = index === firstH1Index;
           return (
             <div key={index} className="space-y-4">
-              <h2 className="font-heading text-[24px] leading-snug font-bold text-centrion-primary sm:text-[26px]">
+              <h2 className="font-heading text-[26px] leading-snug font-bold text-centrion-primary sm:text-[29px]">
                 {block.text}
               </h2>
               {showMeta ? (
                 <div className="space-y-4">
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-[12.5px] text-[#475569]">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-[13.5px] text-[#475569]">
                     <span>
                       Versi:{" "}
                       <strong className="font-semibold text-[#1e293b]">
@@ -153,7 +153,7 @@ export function MarkdownPreview({
                     <span className="text-slate-300">|</span>
                     <span className="flex items-center gap-1.5">
                       <span>Sumber PDF:</span>
-                      <span className="rounded-[6px] border border-centrion-sky/70 bg-[#eff6ff] px-2.5 py-0.5 font-sans text-[11px] font-semibold text-centrion-primary">
+                      <span className="rounded-[6px] border border-centrion-sky/70 bg-[#eff6ff] px-2.5 py-0.5 font-sans text-[12px] font-semibold text-centrion-primary">
                         {sourcePdf}
                       </span>
                     </span>
@@ -169,7 +169,7 @@ export function MarkdownPreview({
           return (
             <h3
               key={index}
-              className="pt-2 font-heading text-[17px] font-bold text-centrion-primary"
+              className="pt-2 font-heading text-[19px] font-bold text-centrion-primary"
             >
               {block.text}
             </h3>
@@ -191,7 +191,7 @@ export function MarkdownPreview({
           return (
             <p
               key={index}
-              className="text-[14px] leading-[1.7] text-[#334155]"
+              className="text-[15.5px] leading-[1.7] text-[#334155]"
             >
               {block.text}
             </p>
@@ -202,7 +202,7 @@ export function MarkdownPreview({
           return (
             <ul
               key={index}
-              className="list-disc space-y-2 pl-5 text-[14px] leading-relaxed text-[#334155]"
+              className="list-disc space-y-2 pl-5 text-[15.5px] leading-relaxed text-[#334155]"
             >
               {block.items.map((item, itemIdx) => (
                 <li key={itemIdx}>{item}</li>
@@ -222,7 +222,7 @@ export function MarkdownPreview({
                   {block.headers.map((header, hIdx) => (
                     <TableHead
                       key={hIdx}
-                      className="h-10 px-4 text-[12.5px] font-bold text-centrion-primary first:w-[190px]"
+                      className="h-11 px-4 text-[13.5px] font-bold text-centrion-primary first:w-[210px]"
                     >
                       {header}
                     </TableHead>
@@ -237,8 +237,8 @@ export function MarkdownPreview({
                         key={cIdx}
                         className={
                           cIdx === 0
-                            ? "px-4 py-2.5 text-[13px] font-medium text-[#1e293b]"
-                            : "whitespace-normal px-4 py-2.5 text-[13px] text-[#334155]"
+                            ? "px-4 py-3 text-[14.5px] font-medium text-[#1e293b]"
+                            : "whitespace-normal px-4 py-3 text-[14.5px] text-[#334155]"
                         }
                       >
                         {cell}

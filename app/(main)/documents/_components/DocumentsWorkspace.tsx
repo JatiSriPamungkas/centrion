@@ -112,7 +112,7 @@ export function DocumentsWorkspace({
               <>
                 {/* Editor Toolbar */}
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-centrion-line px-5 py-3.5">
-                  <p className="truncate font-heading text-[15px] font-bold text-centrion-primary">
+                  <p className="truncate font-heading text-[16.5px] font-bold text-centrion-primary">
                     {selectedDoc.filename}
                   </p>
 
@@ -150,13 +150,13 @@ export function DocumentsWorkspace({
                     <Badge
                       variant="outline"
                       className={cn(
-                        "h-7 gap-1 rounded-[6px] px-2.5 text-[11.5px] font-semibold",
+                        "h-8 gap-1.5 rounded-[7px] px-3 text-[12.5px] font-semibold",
                         isDirty
                           ? "border-[#fde68a] bg-[#fef3c7] text-[#92400e]"
                           : "border-[#bbf7d0] bg-[#dcfce7] text-[#15803d]"
                       )}
                     >
-                      <Check className="size-3" />
+                      <Check className="size-3.5" />
                       <span>{isDirty ? "Unsaved" : "Saved"}</span>
                     </Badge>
 
@@ -165,9 +165,9 @@ export function DocumentsWorkspace({
                       size="sm"
                       onClick={handleSave}
                       disabled={!isDirty}
-                      className="h-8 gap-1.5 rounded-[7px] bg-centrion-primary px-3 text-[12px] font-semibold text-white hover:bg-centrion-primary-hover disabled:opacity-70"
+                      className="h-9 gap-1.5 rounded-[8px] bg-centrion-primary px-3.5 text-[13px] font-semibold text-white hover:bg-centrion-primary-hover disabled:opacity-70"
                     >
-                      <Check className="size-3.5" />
+                      <Check className="size-4" />
                       <span>Save</span>
                     </Button>
 
@@ -177,9 +177,9 @@ export function DocumentsWorkspace({
                       size="icon"
                       onClick={handleDelete}
                       aria-label={`Delete ${selectedDoc.filename}`}
-                      className="size-8 rounded-[7px] border-[#fecaca] bg-[#fef2f2] text-[#b91c1c] hover:bg-[#fee2e2] hover:text-[#991b1b]"
+                      className="size-9 rounded-[8px] border-[#fecaca] bg-[#fef2f2] text-[#b91c1c] hover:bg-[#fee2e2] hover:text-[#991b1b]"
                     >
-                      <Trash2 className="size-3.5" />
+                      <Trash2 className="size-4" />
                     </Button>
                   </div>
                 </div>
@@ -199,7 +199,7 @@ export function DocumentsWorkspace({
                         value={draftMarkdown}
                         onChange={(e) => setDraftMarkdown(e.target.value)}
                         aria-label="Markdown source editor"
-                        className="min-h-[580px] resize-none rounded-[8px] border-centrion-line bg-[#fcfdff] font-sans text-[13.5px] leading-relaxed text-[#1e293b] focus-visible:border-centrion-primary focus-visible:ring-centrion-primary/20"
+                        className="min-h-[580px] resize-none rounded-[9px] border-centrion-line bg-[#fcfdff] font-sans text-[15px] leading-relaxed text-[#1e293b] focus-visible:border-centrion-primary focus-visible:ring-centrion-primary/20"
                       />
                     </div>
                   )}

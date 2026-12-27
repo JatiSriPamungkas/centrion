@@ -37,29 +37,29 @@ export function DocumentListSidebar({
   onOpenUpload,
 }: DocumentListSidebarProps) {
   return (
-    <div className="flex w-full shrink-0 flex-col gap-3 border-b border-centrion-line bg-[#fcfdff] p-3.5 md:w-[290px] md:border-r md:border-b-0">
+    <div className="flex w-full shrink-0 flex-col gap-3.5 border-b border-centrion-line bg-[#fcfdff] p-4 md:w-[320px] md:border-r md:border-b-0">
       <Button
         type="button"
         onClick={onOpenUpload}
-        className="h-[40px] w-full gap-2 rounded-[8px] bg-centrion-primary font-heading text-[13px] font-semibold text-white hover:bg-centrion-primary-hover"
+        className="h-[44px] w-full gap-2 rounded-[9px] bg-centrion-primary font-heading text-[14.5px] font-semibold text-white hover:bg-centrion-primary-hover"
       >
-        <Upload className="size-4" />
+        <Upload className="size-[18px]" />
         <span>Upload PDF → .md</span>
       </Button>
 
       <div className="relative">
-        <Search className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-slate-400" />
+        <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-slate-400" />
         <Input
           type="search"
           value={searchQuery}
           onChange={(e) => onSearchChange(e.target.value)}
           placeholder="Search files..."
-          className="h-[36px] rounded-[8px] border-centrion-line bg-white pl-8.5 text-[13px] placeholder:text-slate-400 focus-visible:border-centrion-primary focus-visible:ring-centrion-primary/20"
+          className="h-[40px] rounded-[9px] border-centrion-line bg-white pl-9.5 text-[14px] placeholder:text-slate-400 focus-visible:border-centrion-primary focus-visible:ring-centrion-primary/20"
         />
       </div>
 
       {/* Filter pills */}
-      <div className="flex items-center gap-1.5">
+      <div className="flex items-center gap-2">
         {FILTER_OPTIONS.map((option) => {
           const active = filter === option.value;
           return (
@@ -68,7 +68,7 @@ export function DocumentListSidebar({
               type="button"
               onClick={() => onFilterChange(option.value)}
               className={cn(
-                "rounded-full px-3 py-1 text-[12px] font-semibold transition-colors",
+                "rounded-full px-3.5 py-1 text-[13px] font-semibold transition-colors",
                 active
                   ? "bg-centrion-primary text-white"
                   : "bg-[#e2e8f0]/80 text-[#334155] hover:bg-[#cbd5e1]/70"
@@ -106,8 +106,8 @@ export function DocumentListSidebar({
                   />
                   <span
                     className={cn(
-                      "truncate font-heading text-[12.5px] font-semibold",
-                      isSelected ? "text-centrion-deep" : "text-[#1e293b]"
+                      "truncate font-heading text-[14px] font-semibold",
+                      isSelected ? "text-centrion-primary" : "text-[#1e293b]"
                     )}
                   >
                     {doc.filename}
@@ -116,20 +116,20 @@ export function DocumentListSidebar({
                 <div className="flex flex-wrap items-center gap-1.5">
                   <Badge
                     variant="outline"
-                    className="h-5 rounded-[5px] border-centrion-sky/60 bg-[#eff6ff] px-2 text-[10.5px] font-semibold text-centrion-primary"
+                    className="h-[22px] rounded-[5px] border-centrion-sky/60 bg-[#eff6ff] px-2 text-[11.5px] font-semibold text-centrion-primary"
                   >
                     {doc.kind}
                   </Badge>
                   <Badge
                     variant="outline"
-                    className="h-5 rounded-[5px] border-centrion-line bg-[#f8fafc] px-2 text-[10.5px] font-semibold text-[#475569]"
+                    className="h-[22px] rounded-[5px] border-centrion-line bg-[#f8fafc] px-2 text-[11.5px] font-semibold text-[#475569]"
                   >
                     {doc.versionLabel}
                   </Badge>
                   <Badge
                     variant="outline"
                     className={cn(
-                      "h-5 rounded-[5px] px-2 text-[10.5px] font-semibold",
+                      "h-[22px] rounded-[5px] px-2 text-[11.5px] font-semibold",
                       doc.status === "Ready"
                         ? "border-[#bbf7d0] bg-[#dcfce7] text-[#15803d]"
                         : "border-[#fde68a] bg-[#fef3c7] text-[#92400e]"

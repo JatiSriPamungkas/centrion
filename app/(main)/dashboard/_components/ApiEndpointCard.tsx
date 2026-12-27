@@ -74,17 +74,17 @@ export function ApiEndpointCard({
             <Badge
               variant="outline"
               className={cn(
-                "h-6 min-w-[54px] justify-center rounded-[5px] border px-2 font-mono text-[11px] font-bold tracking-wide",
+                "h-[26px] min-w-[60px] justify-center rounded-[6px] border px-2 font-mono text-[12px] font-bold tracking-wide",
                 METHOD_BADGE_STYLES[endpoint.method]
               )}
             >
               {endpoint.method}
             </Badge>
             <div className="min-w-0">
-              <p className="truncate font-mono text-[13.5px] font-semibold text-centrion-primary">
+              <p className="truncate font-mono text-[15px] font-semibold text-centrion-primary">
                 {endpoint.path}
               </p>
-              <p className="truncate text-[12px] text-[#64748b]">
+              <p className="truncate text-[13px] text-[#64748b]">
                 {endpoint.description}
               </p>
             </div>
@@ -94,7 +94,7 @@ export function ApiEndpointCard({
             {endpoint.badge === "Breaking Change" && (
               <Badge
                 variant="outline"
-                className="rounded-full border-[#fecaca] bg-[#fef2f2] px-2.5 py-0.5 text-[11px] font-semibold text-[#b91c1c]"
+                className="rounded-full border-[#fecaca] bg-[#fef2f2] px-3 py-0.5 text-[12px] font-semibold text-[#b91c1c]"
               >
                 Breaking Change
               </Badge>
@@ -102,12 +102,12 @@ export function ApiEndpointCard({
             {endpoint.badge === "New" && (
               <Badge
                 variant="outline"
-                className="rounded-full border-[#bfdbfe] bg-[#eff6ff] px-2.5 py-0.5 text-[11px] font-semibold text-centrion-primary"
+                className="rounded-full border-[#bfdbfe] bg-[#eff6ff] px-3 py-0.5 text-[12px] font-semibold text-centrion-primary"
               >
                 New
               </Badge>
             )}
-            <span className="rounded-[5px] border border-centrion-line bg-[#f8f9ff] px-2 py-0.5 font-mono text-[11px] text-[#475569]">
+            <span className="rounded-[6px] border border-centrion-line bg-[#f8f9ff] px-2.5 py-0.5 font-mono text-[12px] text-[#475569]">
               {endpoint.headers.length}H • {endpoint.queryParams.length}Q •{" "}
               {endpoint.body.length}B
             </span>
@@ -118,33 +118,33 @@ export function ApiEndpointCard({
       <CollapsibleContent className="border-t border-centrion-line bg-[#fdfefe] px-4 py-3.5">
         <Tabs defaultValue="headers" className="gap-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <TabsList className="h-[34px] rounded-[7px] bg-[#c2d2e6]/70 p-1">
+            <TabsList className="h-[38px] rounded-[8px] bg-[#c2d2e6]/70 p-1">
               <TabsTrigger
                 value="headers"
-                className="h-[26px] rounded-[5px] px-3 text-[12px] font-semibold text-centrion-deep/80 data-active:bg-centrion-active data-active:text-centrion-deep data-active:shadow-none"
+                className="h-[30px] rounded-[6px] px-3.5 text-[13px] font-semibold text-centrion-deep/80 data-active:bg-centrion-active data-active:text-centrion-primary data-active:shadow-none"
               >
                 Headers ({endpoint.headers.length})
               </TabsTrigger>
               <TabsTrigger
                 value="query"
-                className="h-[26px] rounded-[5px] px-3 text-[12px] font-semibold text-centrion-deep/80 data-active:bg-centrion-active data-active:text-centrion-deep data-active:shadow-none"
+                className="h-[30px] rounded-[6px] px-3.5 text-[13px] font-semibold text-centrion-deep/80 data-active:bg-centrion-active data-active:text-centrion-primary data-active:shadow-none"
               >
                 Query Params ({endpoint.queryParams.length})
               </TabsTrigger>
               <TabsTrigger
                 value="body"
-                className="h-[26px] rounded-[5px] px-3 text-[12px] font-semibold text-centrion-deep/80 data-active:bg-centrion-active data-active:text-centrion-deep data-active:shadow-none"
+                className="h-[30px] rounded-[6px] px-3.5 text-[13px] font-semibold text-centrion-deep/80 data-active:bg-centrion-active data-active:text-centrion-primary data-active:shadow-none"
               >
                 Body ({endpoint.body.length})
               </TabsTrigger>
             </TabsList>
 
             {endpoint.breakingNote ? (
-              <span className="text-[11px] font-medium text-[#64748b]">
+              <span className="text-[12px] font-medium text-[#64748b]">
                 {endpoint.breakingNote}
               </span>
             ) : (
-              <span className="font-mono text-[11px] text-[#64748b]">
+              <span className="font-mono text-[12px] text-[#64748b]">
                 {endpoint.service}
               </span>
             )}
@@ -156,16 +156,16 @@ export function ApiEndpointCard({
               <Table>
                 <TableHeader className="bg-[#f8f9ff]">
                   <TableRow className="border-centrion-line hover:bg-[#f8f9ff]">
-                    <TableHead className="w-[180px] text-[12px] font-bold text-centrion-primary">
+                    <TableHead className="w-[180px] text-[13px] font-bold text-centrion-primary">
                       Header
                     </TableHead>
-                    <TableHead className="w-[110px] text-[12px] font-bold text-centrion-primary">
+                    <TableHead className="w-[110px] text-[13px] font-bold text-centrion-primary">
                       Type
                     </TableHead>
-                    <TableHead className="w-[95px] text-[12px] font-bold text-centrion-primary">
+                    <TableHead className="w-[95px] text-[13px] font-bold text-centrion-primary">
                       Required
                     </TableHead>
-                    <TableHead className="text-[12px] font-bold text-centrion-primary">
+                    <TableHead className="text-[13px] font-bold text-centrion-primary">
                       Description &amp; Mock Example
                     </TableHead>
                   </TableRow>
@@ -173,10 +173,10 @@ export function ApiEndpointCard({
                 <TableBody>
                   {endpoint.headers.map((header) => (
                     <TableRow key={header.name} className="border-centrion-line">
-                      <TableCell className="font-mono text-[12.5px] font-semibold text-[#1e293b]">
+                      <TableCell className="font-mono text-[13.5px] font-semibold text-[#1e293b]">
                         {header.name}
                       </TableCell>
-                      <TableCell className="font-mono text-[12px] text-[#64748b]">
+                      <TableCell className="font-mono text-[13px] text-[#64748b]">
                         {header.type}
                       </TableCell>
                       <TableCell>
@@ -193,11 +193,11 @@ export function ApiEndpointCard({
                         </Badge>
                       </TableCell>
                       <TableCell className="whitespace-normal">
-                        <p className="text-[12.5px] text-[#334155]">
+                        <p className="text-[13.5px] text-[#334155]">
                           {header.description}
                         </p>
                         {header.example ? (
-                          <code className="mt-1 inline-block max-w-full truncate rounded-[4px] bg-[#eff6ff] px-1.5 py-0.5 font-mono text-[11px] text-centrion-primary">
+                          <code className="mt-1 inline-block max-w-full truncate rounded-[4px] bg-[#eff6ff] px-1.5 py-0.5 font-mono text-[12px] text-centrion-primary">
                             {header.example}
                           </code>
                         ) : null}
@@ -215,16 +215,16 @@ export function ApiEndpointCard({
               <Table>
                 <TableHeader className="bg-[#f8f9ff]">
                   <TableRow className="border-centrion-line hover:bg-[#f8f9ff]">
-                    <TableHead className="w-[180px] text-[12px] font-bold text-centrion-primary">
+                    <TableHead className="w-[180px] text-[13px] font-bold text-centrion-primary">
                       Parameter
                     </TableHead>
-                    <TableHead className="w-[130px] text-[12px] font-bold text-centrion-primary">
+                    <TableHead className="w-[130px] text-[13px] font-bold text-centrion-primary">
                       Type
                     </TableHead>
-                    <TableHead className="w-[95px] text-[12px] font-bold text-centrion-primary">
+                    <TableHead className="w-[95px] text-[13px] font-bold text-centrion-primary">
                       Required
                     </TableHead>
-                    <TableHead className="text-[12px] font-bold text-centrion-primary">
+                    <TableHead className="text-[13px] font-bold text-centrion-primary">
                       Description &amp; Example
                     </TableHead>
                   </TableRow>
@@ -232,10 +232,10 @@ export function ApiEndpointCard({
                 <TableBody>
                   {endpoint.queryParams.map((param) => (
                     <TableRow key={param.name} className="border-centrion-line">
-                      <TableCell className="font-mono text-[12.5px] font-semibold text-[#1e293b]">
+                      <TableCell className="font-mono text-[13.5px] font-semibold text-[#1e293b]">
                         {param.name}
                       </TableCell>
-                      <TableCell className="font-mono text-[12px] text-[#64748b]">
+                      <TableCell className="font-mono text-[13px] text-[#64748b]">
                         {param.type}
                       </TableCell>
                       <TableCell>
@@ -252,11 +252,11 @@ export function ApiEndpointCard({
                         </Badge>
                       </TableCell>
                       <TableCell className="whitespace-normal">
-                        <p className="text-[12.5px] text-[#334155]">
+                        <p className="text-[13.5px] text-[#334155]">
                           {param.description}
                         </p>
                         {param.example ? (
-                          <code className="mt-1 inline-block rounded-[4px] bg-[#eff6ff] px-1.5 py-0.5 font-mono text-[11px] text-centrion-primary">
+                          <code className="mt-1 inline-block rounded-[4px] bg-[#eff6ff] px-1.5 py-0.5 font-mono text-[12px] text-centrion-primary">
                             {param.example}
                           </code>
                         ) : null}
@@ -274,16 +274,16 @@ export function ApiEndpointCard({
               <Table>
                 <TableHeader className="bg-[#f8f9ff]">
                   <TableRow className="border-centrion-line hover:bg-[#f8f9ff]">
-                    <TableHead className="w-[210px] text-[12px] font-bold text-centrion-primary">
+                    <TableHead className="w-[210px] text-[13px] font-bold text-centrion-primary">
                       Field Name
                     </TableHead>
-                    <TableHead className="w-[120px] text-[12px] font-bold text-centrion-primary">
+                    <TableHead className="w-[120px] text-[13px] font-bold text-centrion-primary">
                       Type
                     </TableHead>
-                    <TableHead className="w-[95px] text-[12px] font-bold text-centrion-primary">
+                    <TableHead className="w-[95px] text-[13px] font-bold text-centrion-primary">
                       Mandatory
                     </TableHead>
-                    <TableHead className="text-[12px] font-bold text-centrion-primary">
+                    <TableHead className="text-[13px] font-bold text-centrion-primary">
                       Description &amp; Version History
                     </TableHead>
                   </TableRow>
@@ -293,7 +293,7 @@ export function ApiEndpointCard({
                     <TableRow key={field.name} className="border-centrion-line">
                       <TableCell className="whitespace-normal">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="font-mono text-[12.5px] font-semibold text-[#1e293b]">
+                          <span className="font-mono text-[13.5px] font-semibold text-[#1e293b]">
                             {field.name}
                           </span>
                           {field.tag === "Breaking" && (
@@ -314,7 +314,7 @@ export function ApiEndpointCard({
                           )}
                         </div>
                       </TableCell>
-                      <TableCell className="font-mono text-[12px] text-[#64748b]">
+                      <TableCell className="font-mono text-[13px] text-[#64748b]">
                         {field.type}
                       </TableCell>
                       <TableCell>
@@ -331,7 +331,7 @@ export function ApiEndpointCard({
                         </Badge>
                       </TableCell>
                       <TableCell className="whitespace-normal">
-                        <p className="text-[12.5px] text-[#334155]">
+                        <p className="text-[13.5px] text-[#334155]">
                           {field.description}
                         </p>
                         <p className="mt-0.5 text-[11px] text-[#64748b]">
@@ -347,7 +347,7 @@ export function ApiEndpointCard({
             {/* Dark copyable Mock Request Body Example */}
             <div className="overflow-hidden rounded-[8px] border border-centrion-deep bg-centrion-deep text-slate-100">
               <div className="flex items-center justify-between border-b border-white/10 px-4 py-2">
-                <span className="font-mono text-[11px] font-semibold tracking-wider text-slate-300 uppercase">
+                <span className="font-mono text-[12px] font-semibold tracking-wider text-slate-300 uppercase">
                   Mock Request Body Example
                 </span>
                 <Button
@@ -355,7 +355,7 @@ export function ApiEndpointCard({
                   variant="ghost"
                   size="sm"
                   onClick={handleCopyJson}
-                  className="h-7 gap-1.5 rounded-[6px] bg-white/10 px-2.5 text-[11px] font-semibold text-white hover:bg-white/20 hover:text-white"
+                  className="h-8 gap-1.5 rounded-[6px] bg-white/10 px-3 text-[12px] font-semibold text-white hover:bg-white/20 hover:text-white"
                 >
                   {copied ? (
                     <>
@@ -370,7 +370,7 @@ export function ApiEndpointCard({
                   )}
                 </Button>
               </div>
-              <pre className="overflow-x-auto px-4 py-3 font-mono text-[12px] leading-relaxed text-slate-100">
+              <pre className="overflow-x-auto px-4 py-3.5 font-mono text-[13px] leading-relaxed text-slate-100">
                 <code>{endpoint.mockBodyJson}</code>
               </pre>
             </div>
