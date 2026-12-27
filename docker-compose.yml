@@ -1,0 +1,22 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: centrion-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-centrion}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-centrion_local_dev}
+      POSTGRES_DB: ${POSTGRES_DB:-centrion}
+    ports:
+      # Mapped to host 5433 to avoid colliding with local Windows PostgreSQL 18 on 5432
+      - "${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - centrion_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-centrion} -d ${POSTGRES_DB:-centrion}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  centrion_pgdata:

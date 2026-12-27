@@ -1,6 +1,18 @@
-import { IDMS_DOCUMENTS } from "@/data/idms";
+import { Suspense } from "react";
+import { getDocumentsData } from "@/lib/queries";
 import { PageHeader } from "../_components/PageHeader";
 import { DocumentsWorkspace } from "./_components/DocumentsWorkspace";
+
+async function DocumentsContent() {
+  const documents = await getDocumentsData();
+  return <DocumentsWorkspace initialDocuments={documents} />;
+}
+
+function DocumentsFallback() {
+  return (
+    <div className="h-[calc(100vh-195px)] min-h-[520px] animate-pulse rounded-[12px] border border-centrion-line bg-white" />
+  );
+}
 
 export default function DocumentsPage() {
   return (
@@ -10,7 +22,9 @@ export default function DocumentsPage() {
         subtitle="Upload PDF documents, convert and review Markdown (.md), and mark ready for version comparison."
         breadcrumbs={[{ label: "Documents" }]}
       />
-      <DocumentsWorkspace initialDocuments={IDMS_DOCUMENTS} />
+      <Suspense fallback={<DocumentsFallback />}>
+        <DocumentsContent />
+      </Suspense>
     </div>
   );
 }

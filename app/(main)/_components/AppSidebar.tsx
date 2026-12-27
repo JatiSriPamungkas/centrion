@@ -25,8 +25,8 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import type { UserProfile } from "@/types/centrion";
 import { CentrionLogo } from "@/app/_components/CentrionLogo";
-import { MOCK_USER } from "@/data/idms";
 
 function getInitials(name: string) {
   return name
@@ -108,7 +108,11 @@ function DocumentVersionNavIcon({ className }: { className?: string }) {
   );
 }
 
-export function AppSidebar() {
+interface AppSidebarProps {
+  user: UserProfile;
+}
+
+export function AppSidebar({ user }: AppSidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
   const [expanded, setExpanded] = React.useState(true);
@@ -392,9 +396,9 @@ export function AppSidebar() {
               )}
             >
               <Avatar className="size-10 shrink-0 border border-white/20">
-                <AvatarImage src={MOCK_USER.avatarUrl} alt={MOCK_USER.name} />
+                <AvatarImage src={user.avatarUrl} alt={user.name} />
                 <AvatarFallback className="bg-centrion-primary text-xs font-semibold text-white">
-                  {getInitials(MOCK_USER.name)}
+                  {getInitials(user.name)}
                 </AvatarFallback>
               </Avatar>
               <span
@@ -407,10 +411,10 @@ export function AppSidebar() {
                 )}
               >
                 <span className="truncate font-heading text-[14px] font-medium leading-tight text-white">
-                  {MOCK_USER.name}
+                  {user.name}
                 </span>
                 <span className="truncate text-[12px] font-normal text-white/65">
-                  {MOCK_USER.role}
+                  {user.role}
                 </span>
               </span>
               <MoreVertical
@@ -430,17 +434,17 @@ export function AppSidebar() {
           >
             <div className="flex items-center gap-2.5 border-b border-centrion-line pb-3">
               <Avatar className="size-10 border border-centrion-line">
-                <AvatarImage src={MOCK_USER.avatarUrl} alt={MOCK_USER.name} />
+                <AvatarImage src={user.avatarUrl} alt={user.name} />
                 <AvatarFallback className="bg-centrion-primary text-xs font-semibold text-white">
-                  {getInitials(MOCK_USER.name)}
+                  {getInitials(user.name)}
                 </AvatarFallback>
               </Avatar>
               <div className="min-w-0">
                 <p className="truncate font-heading text-[13px] font-bold text-centrion-deep">
-                  {MOCK_USER.name}
+                  {user.name}
                 </p>
                 <p className="truncate text-[11px] text-muted-foreground">
-                  {MOCK_USER.role}
+                  {user.role}
                 </p>
               </div>
             </div>

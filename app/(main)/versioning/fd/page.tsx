@@ -1,6 +1,26 @@
-import { FD_VERSION_DATASET } from "@/data/idms";
+import { Suspense } from "react";
+import { getVersionDataset } from "@/lib/queries";
 import { VersionWorkspace } from "../_components/VersionWorkspace";
 
+async function FdVersionContent() {
+  const dataset = await getVersionDataset("FD");
+  return <VersionWorkspace dataset={dataset} />;
+}
+
+function VersionFallback() {
+  return (
+    <div className="space-y-6">
+      <div className="h-[88px] animate-pulse rounded-[12px] bg-white/70" />
+      <div className="h-[160px] animate-pulse rounded-[12px] border border-centrion-line bg-white" />
+      <div className="h-[420px] animate-pulse rounded-[12px] border border-centrion-line bg-white" />
+    </div>
+  );
+}
+
 export default function FunctionalDesignVersioningPage() {
-  return <VersionWorkspace dataset={FD_VERSION_DATASET} />;
+  return (
+    <Suspense fallback={<VersionFallback />}>
+      <FdVersionContent />
+    </Suspense>
+  );
 }
