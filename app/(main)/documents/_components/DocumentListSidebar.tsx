@@ -39,7 +39,7 @@ export function DocumentListSidebar({
   canUpload = false,
 }: DocumentListSidebarProps) {
   return (
-    <div className="flex w-full shrink-0 flex-col gap-3.5 border-b border-centrion-line bg-[#fcfdff] p-4 md:w-[320px] md:border-r md:border-b-0">
+    <div className="flex w-full shrink-0 flex-col gap-3.5 border-b border-centrion-line bg-[#fcfdff] p-4 md:min-h-0 md:w-[320px] md:border-r md:border-b-0">
       {canUpload ? (
         <Button
           type="button"
@@ -85,7 +85,7 @@ export function DocumentListSidebar({
       </div>
 
       {/* File list */}
-      <div className="flex max-h-[540px] flex-col gap-2.5 overflow-y-auto pr-0.5">
+      <div className="flex max-h-[420px] flex-col gap-2.5 overflow-y-auto pr-0.5 md:min-h-0 md:max-h-none md:flex-1">
         {documents.length > 0 ? (
           documents.map((doc) => {
             const isSelected = doc.id === selectedId;

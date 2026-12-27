@@ -1,7 +1,12 @@
 "use client";
 
 import * as React from "react";
-import { Upload } from "lucide-react";
+import { AlertCircle, FileText, Loader2, Upload } from "lucide-react";
+import { cn } from "@/lib/utils";
+import type {
+  PdfConversionResult,
+  PdfConversionStats,
+} from "@/lib/pdf-to-markdown";
 import type { DocumentItem, DocumentKind } from "@/types/centrion";
 import { Button } from "@/components/ui/button";
 import {
@@ -22,10 +27,24 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
+export interface ConvertedPreviewPayload {
+  doc: DocumentItem;
+  stats: PdfConversionStats;
+  warnings: string[];
+}
+
 interface UploadPdfDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onCreate: (doc: DocumentItem) => void;
+  onCreate: (payload: ConvertedPreviewPayload) => void;
+}
+
+const MAX_FILE_BYTES = 15 * 1024 * 1024;
+
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
 export function UploadPdfDialog({
@@ -33,90 +52,208 @@ export function UploadPdfDialog({
   onOpenChange,
   onCreate,
 }: UploadPdfDialogProps) {
-  const [pdfName, setPdfName] = React.useState("");
+  const fileInputRef = React.useRef<HTMLInputElement | null>(null);
+  const [selectedFile, setSelectedFile] = React.useState<File | null>(null);
   const [kind, setKind] = React.useState<DocumentKind>("FD");
   const [versionLabel, setVersionLabel] = React.useState("v2.1");
+  const [dragging, setDragging] = React.useState(false);
+  const [converting, setConverting] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
 
-  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+  function resetState() {
+    setSelectedFile(null);
+    setError(null);
+    setDragging(false);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
+  }
+
+  function handleSelectFile(file: File | null) {
+    setError(null);
+    if (!file) {
+      setSelectedFile(null);
+      return;
+    }
+    if (!file.name.toLowerCase().endsWith(".pdf")) {
+      setError("Hanya file .pdf yang didukung.");
+      setSelectedFile(null);
+      return;
+    }
+    if (file.size === 0) {
+      setError("File PDF kosong.");
+      setSelectedFile(null);
+      return;
+    }
+    if (file.size > MAX_FILE_BYTES) {
+      setError("Ukuran file PDF maksimal 15 MB.");
+      setSelectedFile(null);
+      return;
+    }
+    setSelectedFile(file);
+  }
+
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const cleanedPdf = (pdfName.trim() || `${kind}_IDMS_Draft.pdf`).replace(
-      /\.pdf$/i,
-      ""
-    );
-    const filename = `${cleanedPdf}_${versionLabel}.md`;
-    const today = new Date().toLocaleDateString("id-ID", {
-      day: "2-digit",
-      month: "long",
-      year: "numeric",
-    });
+    if (converting) return;
 
-    const newDoc: DocumentItem = {
-      id: `mock-${Date.now()}`,
-      filename,
-      kind,
-      versionLabel: versionLabel.trim() || "Draft",
-      status: "Draft",
-      sourcePdf: `${cleanedPdf}.pdf`,
-      dateLabel: today,
-      title: `${kind === "FD" ? "Functional Design (FD)" : "Technical Design (TD)"} — ${cleanedPdf}`,
-      markdown: `# ${kind === "FD" ? "Functional Design (FD)" : "Technical Design (TD)"} — ${cleanedPdf}
+    if (!selectedFile) {
+      setError("Pilih file PDF terlebih dahulu untuk menguji konversi.");
+      return;
+    }
 
-Dokumen draft ini merupakan simulasi hasil konversi PDF → Markdown pada Phase 1 (tanpa backend conversion engine).
+    setConverting(true);
+    setError(null);
 
-| Atribut | Detail Spesifikasi |
-| --- | --- |
-| Sumber PDF | ${cleanedPdf}.pdf |
-| Kategori | ${kind === "FD" ? "Functional Design (FD)" : "Technical Design (TD)"} |
-| Versi | ${versionLabel.trim() || "Draft"} |
-| Status | Draft — Menunggu review & penyesuaian |
+    try {
+      const formData = new FormData();
+      formData.append("file", selectedFile);
+      formData.append("kind", kind);
+      formData.append("versionLabel", versionLabel.trim());
 
-## 2. Catatan Perubahan
+      const response = await fetch("/api/documents/convert", {
+        method: "POST",
+        body: formData,
+      });
 
-- Tambahkan ringkasan aturan bisnis atau spesifikasi endpoint hasil review dokumen.
-- Tandai dokumen Ready ketika siap dibandingkan di halaman Document Versioning.`,
-    };
+      const payload = (await response.json()) as
+        | PdfConversionResult
+        | { error?: string };
 
-    onCreate(newDoc);
-    setPdfName("");
-    onOpenChange(false);
+      if (!response.ok || !("markdown" in payload)) {
+        const msg =
+          "error" in payload && payload.error
+            ? payload.error
+            : "Gagal mengonversi PDF ke Markdown.";
+        setError(msg);
+        return;
+      }
+
+      const today = new Date().toLocaleDateString("id-ID", {
+        day: "2-digit",
+        month: "long",
+        year: "numeric",
+      });
+
+      const newDoc: DocumentItem = {
+        id: `preview-${Date.now()}`,
+        filename: payload.filename,
+        kind,
+        versionLabel: versionLabel.trim() || "Preview",
+        status: "Draft",
+        sourcePdf: payload.sourcePdf,
+        dateLabel: today,
+        title: payload.title,
+        markdown: payload.markdown,
+      };
+
+      onCreate({
+        doc: newDoc,
+        stats: payload.stats,
+        warnings: payload.warnings,
+      });
+      resetState();
+      onOpenChange(false);
+    } catch {
+      setError("Terjadi gangguan jaringan saat mengirim PDF ke server.");
+    } finally {
+      setConverting(false);
+    }
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[460px]">
+    <Dialog
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen && !converting) {
+          resetState();
+        }
+        onOpenChange(nextOpen);
+      }}
+    >
+      <DialogContent className="sm:max-w-[490px]">
         <DialogHeader>
           <DialogTitle className="font-heading text-centrion-primary">
-            Upload PDF → Markdown (.md)
+            Test Konversi PDF → Markdown (.md)
           </DialogTitle>
           <DialogDescription>
-            Phase 1 mock flow: creates a local draft Markdown entry from a
-            simulated PDF conversion.
+            Unggah PDF asli untuk menguji engine konversi. Hasil hanya tampil
+            sebagai preview lokal dan belum disimpan ke database.
           </DialogDescription>
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="space-y-1.5">
-            <Label htmlFor="upload-pdf-file">Choose PDF (Optional mock)</Label>
-            <Input
-              id="upload-pdf-file"
-              type="file"
-              accept=".pdf"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) setPdfName(file.name);
-              }}
-              className="h-10 cursor-pointer"
-            />
-          </div>
+          {error ? (
+            <div
+              role="alert"
+              className="flex items-start gap-2 rounded-[9px] border border-[#fecaca] bg-[#fef2f2] px-3.5 py-2.5 text-[13px] text-[#b91c1c]"
+            >
+              <AlertCircle className="mt-0.5 size-4 shrink-0" />
+              <span>{error}</span>
+            </div>
+          ) : null}
 
           <div className="space-y-1.5">
-            <Label htmlFor="upload-pdf-name">Document Name</Label>
-            <Input
-              id="upload-pdf-name"
-              placeholder="e.g. FD_IDMS_MVP2_CR.pdf"
-              value={pdfName}
-              onChange={(e) => setPdfName(e.target.value)}
-            />
+            <Label htmlFor="upload-pdf-file">File PDF (Maks. 15 MB)</Label>
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                setDragging(true);
+              }}
+              onDragLeave={() => setDragging(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setDragging(false);
+                handleSelectFile(e.dataTransfer.files?.[0] ?? null);
+              }}
+              onClick={() => fileInputRef.current?.click()}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  fileInputRef.current?.click();
+                }
+              }}
+              className={cn(
+                "flex cursor-pointer flex-col items-center justify-center gap-2 rounded-[10px] border-2 border-dashed px-4 py-6 text-center transition-colors",
+                dragging
+                  ? "border-centrion-primary bg-[#eff6ff]"
+                  : selectedFile
+                    ? "border-centrion-sky bg-[#f8fbff]"
+                    : "border-centrion-line bg-[#fcfdff] hover:border-centrion-sky hover:bg-[#f8fbff]"
+              )}
+            >
+              <input
+                ref={fileInputRef}
+                id="upload-pdf-file"
+                type="file"
+                accept=".pdf,application/pdf"
+                className="sr-only"
+                onChange={(e) => handleSelectFile(e.target.files?.[0] ?? null)}
+              />
+              {selectedFile ? (
+                <>
+                  <FileText className="size-7 text-centrion-primary" />
+                  <p className="max-w-full truncate font-heading text-[14px] font-semibold text-centrion-primary">
+                    {selectedFile.name}
+                  </p>
+                  <p className="text-[12px] text-muted-foreground">
+                    {formatFileSize(selectedFile.size)} · Klik untuk ganti file
+                  </p>
+                </>
+              ) : (
+                <>
+                  <Upload className="size-7 text-centrion-primary/75" />
+                  <p className="text-[13.5px] font-medium text-[#1e293b]">
+                    Tarik &amp; lepas file PDF ke sini, atau klik untuk memilih
+                  </p>
+                  <p className="text-[12px] text-muted-foreground">
+                    Mendukung heading, paragraf, list, tabel, dan blok kode/JSON
+                  </p>
+                </>
+              )}
+            </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
@@ -136,7 +273,7 @@ Dokumen draft ini merupakan simulasi hasil konversi PDF → Markdown pada Phase 
               </Select>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="upload-version">Version</Label>
+              <Label htmlFor="upload-version">Version Label</Label>
               <Input
                 id="upload-version"
                 placeholder="v2.1"
@@ -150,16 +287,30 @@ Dokumen draft ini merupakan simulasi hasil konversi PDF → Markdown pada Phase 
             <Button
               type="button"
               variant="outline"
-              onClick={() => onOpenChange(false)}
+              disabled={converting}
+              onClick={() => {
+                resetState();
+                onOpenChange(false);
+              }}
             >
               Cancel
             </Button>
             <Button
               type="submit"
+              disabled={converting || !selectedFile}
               className="gap-1.5 bg-centrion-primary text-white hover:bg-centrion-primary-hover"
             >
-              <Upload className="size-4" />
-              <span>Convert (Mock)</span>
+              {converting ? (
+                <>
+                  <Loader2 className="size-4 animate-spin" />
+                  <span>Converting...</span>
+                </>
+              ) : (
+                <>
+                  <Upload className="size-4" />
+                  <span>Convert to .md</span>
+                </>
+              )}
             </Button>
           </DialogFooter>
         </form>
