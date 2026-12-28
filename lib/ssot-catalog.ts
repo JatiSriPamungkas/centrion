@@ -62,6 +62,292 @@ const REQUIREMENT_ID_REGEX = /^[A-Z]{1,6}[_-]?\d{1,5}$/i;
 const IMAGE_PLACEHOLDER_REGEX = /^>\s*\*\*\[Gambar\s*\/\s*Mockup UI[^\]]*\]\*\*/i;
 const BUSINESS_REQ_HEADING_REGEX =
   /\b(?:business\s+requirements?|kebutuhan\s+bisnis)\b/i;
+const TD_PARAM_KEY_REGEX =
+  /^(?:SERVICE|END\s*POINT|METHOD|TECHNICAL\s+DESCRIPTION|RELATED\s+TABLE|FIELD\s+INPUT|FIELD\s+OUTPUT|HOST\s+DEV|HOST\s+PROD|HOST\s+UAT|HOST\s+STAGING|UI\s+FLOW\s+HIT\s+API|BODY|RESPONSE|HEADER|HEADERS|QUERY\s*PARAM(?:ETER)?S?)$/i;
+const TD_FD_SECTION_REGEX =
+  /^(?:[a-z]\.\s*)?((?:FD|RS|CR|BR|OH|OM|RM|ML|MP|DS|MF)[_-]?\d{1,5})\b\s*(.*)$/i;
+
+function normalizeTdParamKey(raw: string): string {
+  return raw
+    .replace(/\*\*/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toUpperCase()
+    .replace(/^END POINT$/, "ENDPOINT");
+}
+
+function isTdParameterTable(headers: string[], rows: string[][]): boolean {
+  const normHeaders = headers.map((h) => h.trim().toLowerCase());
+  const headerLooksKv =
+    normHeaders.some((h) => h === "parameter" || h === "field") &&
+    normHeaders.some((h) => h === "value" || h === "keterangan");
+  const keyHits = rows.filter((cols) => {
+    const paramCell =
+      cols.length >= 3 ? cols[1] ?? "" : cols[0] ?? "";
+    return TD_PARAM_KEY_REGEX.test(paramCell.replace(/\*\*/g, "").trim());
+  }).length;
+  return (headerLooksKv && keyHits >= 1) || keyHits >= 2;
+}
+
+/**
+ * Extracts structured TD candidates modeled around the repeating template:
+ *   b. FD_161 New Document
+ *     1. General Requirement
+ *     2. Frontend
+ *     3. Backend -> a. API ... -> Index | Parameter | Value (13 key-value rows)
+ *
+ * Groups each API parameter table into 1 cohesive `DETAIL` item (`TDR-xxxx`) instead of
+ * splitting it into 13 disconnected rows!
+ */
+function extractTdTemplateCandidates(body: string): CatalogCandidate[] {
+  const lines = body.split("\n");
+  const candidates: CatalogCandidate[] = [];
+  let activeFdSection = "";
+  let activeFdRef = "";
+  let activeLayer = "";
+  let activeApiTitle = "";
+  let layerLines: string[] = [];
+
+  const flushLayer = () => {
+    const clean = layerLines
+      .map((l) => l.replace(/\*\*/g, "").trim())
+      .filter((l) => l.length > 0 && !IMAGE_PLACEHOLDER_REGEX.test(l));
+    if (clean.length > 0 && activeLayer && /general|frontend/i.test(activeLayer)) {
+      const cleanSectionTitle = activeFdSection
+        .replace(/^[a-z]\.\s*/i, "")
+        .replace(/^(?:FD|RS|CR|BR|OH|OM|RM|ML|MP|DS|MF)[_-]?\d{1,5}\s*/i, "")
+        .trim();
+      const cat = activeFdSection
+        ? `${activeFdSection} · ${activeLayer}`
+        : activeLayer;
+      candidates.push({
+        candidateKey: `td-layer-${candidates.length + 1}`,
+        bucket: "GENERAL",
+        category: cat.slice(0, 120),
+        title: (cleanSectionTitle
+          ? `${cleanSectionTitle} — ${activeLayer}`
+          : activeLayer
+        ).slice(0, 150),
+        sourceRef: (activeFdRef || activeLayer).slice(0, 60),
+        content: clean.join("\n"),
+      });
+    }
+    layerLines = [];
+  };
+
+  let lastApiMeta: {
+    candidateIdx: number;
+    kvMap: Map<string, string>;
+    extraEntries: { key: string; val: string }[];
+  } | null = null;
+
+  const formatApiKvContent = (
+    kvMap: Map<string, string>,
+    extraEntries: { key: string; val: string }[]
+  ): string => {
+    const orderedKeys = [
+      "SERVICE",
+      "METHOD",
+      "ENDPOINT",
+      "HOST DEV",
+      "HOST PROD",
+      "TECHNICAL DESCRIPTION",
+      "RELATED TABLE",
+      "UI FLOW HIT API",
+      "FIELD INPUT",
+      "FIELD OUTPUT",
+      "BODY",
+      "RESPONSE",
+    ];
+    const formattedLines: string[] = [];
+    const emitted = new Set<string>();
+    for (const k of orderedKeys) {
+      const v = kvMap.get(k);
+      if (v) {
+        formattedLines.push(`${k}: ${v}`);
+        emitted.add(k);
+      }
+    }
+    for (const entry of extraEntries) {
+      if (!emitted.has(entry.key)) {
+        formattedLines.push(`${entry.key}: ${entry.val}`);
+      }
+    }
+    return formattedLines.join("\n");
+  };
+
+  let i = 0;
+  let apiCounter = 0;
+  while (i < lines.length) {
+    const trimmed = lines[i].trim();
+    if (!trimmed || /^[-*_]{3,}$/.test(trimmed)) {
+      i += 1;
+      continue;
+    }
+
+    const hm = trimmed.match(/^(#{1,4})\s+(.+)$/);
+    if (hm) {
+      const text = hm[2].replace(/\*\*/g, "").trim();
+      const fdMatch = text.match(TD_FD_SECTION_REGEX);
+      if (fdMatch) {
+        flushLayer();
+        activeFdRef = fdMatch[1].toUpperCase().replace(/-/g, "_");
+        activeFdSection = text;
+        activeLayer = "";
+        activeApiTitle = "";
+        lastApiMeta = null;
+        i += 1;
+        continue;
+      }
+      if (/^(?:\d+\.\s*)?(?:general\s+requirement|frontend|backend)\b/i.test(text)) {
+        flushLayer();
+        activeLayer = text.replace(/^\d+\.\s*/, "").trim();
+        activeApiTitle = "";
+        lastApiMeta = null;
+        i += 1;
+        continue;
+      }
+      if (/^[a-z]\.\s+/i.test(text) && /backend/i.test(activeLayer)) {
+        activeApiTitle = text.replace(/^[a-z]\.\s+/i, "").trim();
+        lastApiMeta = null;
+        i += 1;
+        continue;
+      }
+      if (activeLayer && /general|frontend/i.test(activeLayer)) {
+        layerLines.push(text);
+      }
+      i += 1;
+      continue;
+    }
+
+    // Also catch un-headed "b. FD_161 ...", "1. General Requirement", "2. Frontend", "3. Backend", "a. API ..." lines!
+    const rawFdMatch = trimmed.replace(/\*\*/g, "").match(TD_FD_SECTION_REGEX);
+    if (rawFdMatch && trimmed.length <= 120) {
+      flushLayer();
+      activeFdRef = rawFdMatch[1].toUpperCase().replace(/-/g, "_");
+      activeFdSection = trimmed.replace(/\*\*/g, "").trim();
+      activeLayer = "";
+      activeApiTitle = "";
+      i += 1;
+      continue;
+    }
+    const rawLayerMatch = trimmed
+      .replace(/\*\*/g, "")
+      .match(/^\d+\.\s*(General\s+Requirement|Frontend|Backend)\s*$/i);
+    if (rawLayerMatch) {
+      flushLayer();
+      activeLayer = rawLayerMatch[1].trim();
+      activeApiTitle = "";
+      i += 1;
+      continue;
+    }
+    const rawApiMatch = trimmed
+      .replace(/\*\*/g, "")
+      .match(/^[a-z]\.\s*(API.*)$/i);
+    if (rawApiMatch) {
+      activeApiTitle = rawApiMatch[1].trim();
+      i += 1;
+      continue;
+    }
+
+    if (
+      trimmed.includes("|") &&
+      i + 1 < lines.length &&
+      isSeparatorLine(lines[i + 1])
+    ) {
+      const headers = parseTableRow(trimmed);
+      i += 2;
+      const rows: string[][] = [];
+      while (i < lines.length && lines[i].trim().includes("|")) {
+        rows.push(parseTableRow(lines[i]));
+        i += 1;
+      }
+
+      if (isTdParameterTable(headers, rows)) {
+        flushLayer();
+        const firstIndexCell =
+          rows[0] && rows[0].length >= 3 ? (rows[0][0] ?? "").trim() : "";
+        const isContinuationTable =
+          firstIndexCell === "" && lastApiMeta !== null && !activeApiTitle;
+
+        const kvEntries: { key: string; val: string }[] = [];
+        const kvMap = new Map<string, string>();
+        for (const cols of rows) {
+          const rawKey = cols.length >= 3 ? cols[1] ?? "" : cols[0] ?? "";
+          const rawVal =
+            cols.length >= 3
+              ? cols.slice(2).join(" | ").trim()
+              : cols.slice(1).join(" | ").trim();
+          const normKey = normalizeTdParamKey(rawKey);
+          if (!normKey || !rawVal) continue;
+          kvEntries.push({ key: normKey, val: rawVal });
+          kvMap.set(normKey, rawVal);
+        }
+
+        if (isContinuationTable && lastApiMeta) {
+          for (const [k, v] of kvMap.entries()) {
+            lastApiMeta.kvMap.set(k, v);
+          }
+          lastApiMeta.extraEntries.push(...kvEntries);
+          const merged = candidates[lastApiMeta.candidateIdx];
+          const method = lastApiMeta.kvMap.get("METHOD")?.toUpperCase() ?? "";
+          const endpoint = lastApiMeta.kvMap.get("ENDPOINT") ?? "";
+          if (method && endpoint) {
+            merged.sourceRef = `${method} ${endpoint}`.slice(0, 60);
+          }
+          merged.content =
+            formatApiKvContent(lastApiMeta.kvMap, lastApiMeta.extraEntries) ||
+            merged.title;
+          continue;
+        }
+
+        apiCounter += 1;
+        const method = kvMap.get("METHOD")?.toUpperCase() ?? "";
+        const endpoint = kvMap.get("ENDPOINT") ?? "";
+        const service = kvMap.get("SERVICE") ?? "";
+        const sourceRef =
+          method && endpoint
+            ? `${method} ${endpoint}`
+            : endpoint || activeFdRef || `API-${apiCounter}`;
+        const title =
+          activeApiTitle ||
+          (endpoint && method
+            ? `${method} ${endpoint}`
+            : service
+              ? `${service} API #${apiCounter}`
+              : `API Specification #${apiCounter}`);
+        const category = activeFdSection
+          ? `${activeFdSection} · ${activeLayer || "Backend"}`
+          : activeLayer || "Backend";
+
+        const formatted = formatApiKvContent(kvMap, kvEntries);
+        candidates.push({
+          candidateKey: `td-api-${apiCounter}`,
+          bucket: "DETAIL",
+          category: category.slice(0, 120),
+          title: title.slice(0, 150),
+          sourceRef: sourceRef.slice(0, 60),
+          content: formatted || title,
+        });
+        lastApiMeta = {
+          candidateIdx: candidates.length - 1,
+          kvMap,
+          extraEntries: kvEntries,
+        };
+        activeApiTitle = "";
+        continue;
+      }
+    }
+
+    if (activeLayer && /general|frontend/i.test(activeLayer)) {
+      layerLines.push(trimmed);
+    }
+    i += 1;
+  }
+
+  flushLayer();
+  return candidates;
+}
 const STOP_WORDS = new Set([
   "dan",
   "yang",
@@ -147,6 +433,11 @@ export function extractCatalogCandidates(
   markdown: string,
   kind: DocumentKind
 ): CatalogCandidate[] {
+  if (kind === "TD") {
+    const tdCandidates = extractTdTemplateCandidates(stripFrontmatter(markdown));
+    if (tdCandidates.length > 0) return tdCandidates;
+  }
+
   const body =
     kind === "FD"
       ? sliceBusinessRequirementSection(markdown).content
@@ -284,7 +575,13 @@ function tokenizeForSimilarity(text: string): Set<string> {
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .split(/\s+/)
-    .filter((t) => t.length >= 2 && !STOP_WORDS.has(t));
+    .filter(
+      (t) =>
+        t.length >= 2 &&
+        !STOP_WORDS.has(t) &&
+        !/^(?:fd|rs|cr|br|req|tdr)\d*$/.test(t) &&
+        !/^\d+$/.test(t)
+    );
   return new Set(tokens);
 }
 

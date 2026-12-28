@@ -5,7 +5,6 @@ import type { DiffScope } from "@/lib/markdown-diff";
 import type { DiffSummaryCounts } from "@/lib/version-diff";
 import { cn } from "@/lib/utils";
 import type { DiffStatus, SsotBucket, VersionNode } from "@/types/centrion";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -100,13 +99,6 @@ export function VersionDiffToolbar({
               </button>
             ))}
           </div>
-
-          <Badge
-            variant="outline"
-            className="h-6 rounded-full border-centrion-sky/70 bg-[#eff6ff] px-2.5 text-[11px] font-semibold text-centrion-primary"
-          >
-            {compareMode === "ssot" ? "SSOT Replay" : "Direct Markdown"}
-          </Badge>
         </div>
 
         {/* Clickable status filter counters */}

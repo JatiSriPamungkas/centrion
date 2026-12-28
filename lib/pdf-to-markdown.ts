@@ -129,6 +129,20 @@ const LETTER_SUBHEADING_REGEX = /^[a-z]\.\s+[A-Z]/;
 const MULTI_NUM_HEADING_REGEX = /^(\d{1,2}\.\d{1,2}(?:\.\d{1,2})?)\.?\s+\S/;
 const ALL_CAPS_BANNER_REGEX = /^[A-Z][A-Z0-9 &/\-()]{3,52}$/;
 const REQUIREMENT_ID_REGEX = /^[A-Z]{1,6}[_-]?\d{1,5}$/i;
+const TD_PARAM_KEY_REGEX =
+  /^(?:SERVICE|END\s*POINT|METHOD|TECHNICAL\s+DESCRIPTION|RELATED\s+TABLE|FIELD\s+INPUT|FIELD\s+OUTPUT|HOST\s+DEV|HOST\s+PROD|HOST\s+UAT|HOST\s+STAGING|UI\s+FLOW\s+HIT\s+API|BODY|RESPONSE|HEADER|HEADERS|QUERY\s*PARAM(?:ETER)?S?)$/i;
+
+function isTdKeyValueHeader(header: string[] | null): boolean {
+  if (!header || header.length < 2 || header.length > 3) return false;
+  const normalized = header.map((h) => h.replace(/\*\*/g, "").trim().toLowerCase());
+  const hasParam = normalized.some((h) => h === "parameter" || h === "field");
+  const hasValue = normalized.some((h) => h === "value" || h === "keterangan");
+  return hasParam && hasValue;
+}
+
+function stripMdBold(value: string): string {
+  return value.replace(/\*\*/g, "").trim();
+}
 const ORDERED_REGEX = /^(\d{1,3})[.)]\s+(.+)$/;
 const SECTION_NUMBER_REGEX = /^(\d{1,2}(?:\.\d{1,2}){0,3})[.)]?\s+\S/;
 const INLINE_LABEL_REGEX =
@@ -1289,6 +1303,14 @@ function tryConsumeTableBlock(
   const firstRowLooksLikeIdData =
     REQUIREMENT_ID_REGEX.test(firstPrimaryCell) ||
     /^[A-Z]{1,6}[_-]$/i.test(firstPrimaryCell);
+  const firstRowLooksLikeTdParam =
+    isTdKeyValueHeader(inheritedHeader) &&
+    TD_PARAM_KEY_REGEX.test(stripMdBold(firstPrimaryCell));
+  const tdNeedsBlankIndexCol =
+    firstRowLooksLikeTdParam &&
+    Boolean(inheritedHeader) &&
+    inheritedHeader?.length === 3 &&
+    effectiveRegionRows[0].cells.length === 2;
   const inheritedHeaderKey = inheritedHeader
     ? inheritedHeader.map((h) => h.toLowerCase().trim()).join("|")
     : "";
@@ -1296,13 +1318,16 @@ function tryConsumeTableBlock(
     .map((c) => escapeMarkdownCell(c.richText).toLowerCase())
     .join("|");
 
-  // Inherit the active table header (e.g. "#ID | Function | Detail Requirement") whenever a
-  // data row (single OR wrapped multi-line like "FD_" + "003") resumes right after a banner or image!
+  // Inherit the active table header (e.g. "#ID | Function | Detail Requirement" OR
+  // "Index | Parameter | Value" when a TD API spec table continues on page 2 with blank Index!)
   const shouldInheritHeader =
     Boolean(inheritedHeader) &&
-    effectiveRegionRows[0].cells.length === inheritedHeader?.length &&
-    firstRowLooksLikeIdData &&
-    firstRowKey !== inheritedHeaderKey;
+    firstRowKey !== inheritedHeaderKey &&
+    ((effectiveRegionRows[0].cells.length === inheritedHeader?.length &&
+      firstRowLooksLikeIdData) ||
+      (firstRowLooksLikeTdParam &&
+        (effectiveRegionRows[0].cells.length === inheritedHeader?.length ||
+          tdNeedsBlankIndexCol)));
 
   if (regionRows.length < 2 && !shouldInheritHeader) return null;
 
@@ -1322,6 +1347,21 @@ function tryConsumeTableBlock(
     );
   }
   if (columns.length < 2 || columns.length > 10) return null;
+
+  // For TD continuation pages where the blank "Index" column has zero text spans,
+  // prepend a synthetic empty col-0 anchor so Parameter & Value land in cols [1] and [2]!
+  if (tdNeedsBlankIndexCol && columns.length === 2) {
+    const paramMinX = columns[0].minX;
+    columns = [
+      {
+        minX: Math.max(0, paramMinX - 45),
+        maxX: Math.max(0, paramMinX - 2),
+        anchorX: Math.max(0, paramMinX - 35),
+        centerX: Math.max(0, paramMinX - 20),
+      },
+      ...columns,
+    ];
+  }
 
   const anchorTolerance = Math.max(24, bodyFontSize * 2.4);
 
@@ -1363,7 +1403,11 @@ function tryConsumeTableBlock(
     if (isTableCandidateRow(line)) {
       const rowCells = getEffectiveRowCells(line, vRuleXs);
       const cols = Array.from({ length: columns.length }, () => "");
-      if (matrix.length === 0 && rowCells.length === columns.length) {
+      if (
+        matrix.length === 0 &&
+        !tdNeedsBlankIndexCol &&
+        rowCells.length === columns.length
+      ) {
         for (let ci = 0; ci < columns.length; ci += 1) {
           cols[ci] = rowCells[ci].richText;
         }
@@ -1386,6 +1430,9 @@ function tryConsumeTableBlock(
       const hasAnyOtherCol = cols.slice(1).some((c) => c.trim().length > 0);
       const prevRow = matrix.length >= 1 ? matrix[matrix.length - 1] : null;
       const prevPrimaryCell = prevRow ? (prevRow[0] ?? "").trim() : "";
+      const isNewTdParamRow =
+        TD_PARAM_KEY_REGEX.test(stripMdBold(cols[1] ?? "")) ||
+        TD_PARAM_KEY_REGEX.test(stripMdBold(cols[0] ?? ""));
       // Handle narrow #ID column wrapping ("FD_" on line 1, "001" / "003" on line 2!)
       const isWrappedIdContinuation =
         Boolean(prevRow) &&
@@ -1405,6 +1452,7 @@ function tryConsumeTableBlock(
       const currPrimaryIsId = REQUIREMENT_ID_REGEX.test(cols[0].trim());
       const isLowercaseProseContinuation =
         Boolean(prevRow) &&
+        !isNewTdParamRow &&
         yGap <= bodyFontSize * 1.9 &&
         !currPrimaryIsId &&
         !prevPrimaryIsId &&
@@ -1413,7 +1461,8 @@ function tryConsumeTableBlock(
         currLastText.length > 0;
 
       if (
-        ((matrix.length >= 2 || prevPrimaryIsId) &&
+        (!isNewTdParamRow &&
+          (matrix.length >= 2 || prevPrimaryIsId) &&
           hasEmptyPrimaryCol &&
           hasAnyOtherCol) ||
         isWrappedIdContinuation ||
