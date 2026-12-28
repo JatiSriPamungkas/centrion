@@ -4,10 +4,19 @@ import { revalidatePath } from "next/cache";
 import { requireProjectMembership, requireSessionUser } from "@/lib/auth";
 import { isUuid, mapDocumentRowToItem } from "@/lib/document-helpers";
 import { prisma } from "@/lib/prisma";
+import {
+  commitDocumentMerge,
+  previewDocumentMerge,
+  rebuildMaterializedRequirements,
+  unmergeDocument,
+  type MergePreviewResult,
+} from "@/lib/ssot-service";
 import type {
   DocumentItem,
   DocumentKind,
+  DocumentRevisionMode,
   DocumentStatus,
+  MergeMappingInput,
 } from "@/types/centrion";
 
 const MAX_MARKDOWN_BYTES = 3 * 1024 * 1024; // 3 MB
@@ -18,6 +27,23 @@ type DocumentMutationResult =
 
 type DeleteDocumentResult =
   | { ok: true; deletedId: string }
+  | { ok: false; error: string };
+
+type MergePreviewResponse =
+  | { ok: true; preview: MergePreviewResult }
+  | { ok: false; error: string };
+
+type CommitMergeResponse =
+  | {
+      ok: true;
+      document: DocumentItem;
+      summary: {
+        addedCount: number;
+        modifiedCount: number;
+        skippedUnchangedCount: number;
+        totalCatalogActive: number;
+      };
+    }
   | { ok: false; error: string };
 
 function revalidateDocumentViews() {
@@ -67,6 +93,7 @@ export async function saveDocumentContentAction(input: {
     const updated = await prisma.document.update({
       where: { id: existing.id },
       data: { markdownContent: input.markdown },
+      include: { _count: { select: { ssotRevisions: true } } },
     });
 
     await prisma.documentComparison.deleteMany({
@@ -145,6 +172,7 @@ export async function updateDocumentMetadataAction(input: {
         kind,
         timelineOrder,
       },
+      include: { _count: { select: { ssotRevisions: true } } },
     });
 
     await prisma.documentComparison.deleteMany({
@@ -164,6 +192,116 @@ export async function updateDocumentMetadataAction(input: {
       error: getFriendlyActionError(
         error,
         "Gagal memperbarui metadata dokumen."
+      ),
+    };
+  }
+}
+
+export async function previewDocumentMergeAction(input: {
+  id: string;
+}): Promise<MergePreviewResponse> {
+  const user = await requireSessionUser();
+  if (!input?.id || !isUuid(input.id)) {
+    return { ok: false, error: "ID dokumen tidak valid." };
+  }
+
+  try {
+    const existing = await prisma.document.findUnique({
+      where: { id: input.id },
+      select: { id: true, projectId: true },
+    });
+    if (!existing) {
+      return { ok: false, error: "Dokumen tidak ditemukan." };
+    }
+
+    await requireProjectMembership(
+      user,
+      existing.projectId,
+      "document:approve"
+    );
+
+    const preview = await previewDocumentMerge({
+      projectId: existing.projectId,
+      documentId: existing.id,
+    });
+    return { ok: true, preview };
+  } catch (error) {
+    return {
+      ok: false,
+      error: getFriendlyActionError(error, "Gagal menyiapkan preview merge."),
+    };
+  }
+}
+
+export async function commitDocumentMergeAction(input: {
+  id: string;
+  revisionMode: DocumentRevisionMode;
+  mappings: MergeMappingInput[];
+}): Promise<CommitMergeResponse> {
+  const user = await requireSessionUser();
+  if (!input?.id || !isUuid(input.id)) {
+    return { ok: false, error: "ID dokumen tidak valid." };
+  }
+  if (
+    input.revisionMode !== "BASELINE" &&
+    input.revisionMode !== "INCREMENTAL"
+  ) {
+    return { ok: false, error: "Mode revisi tidak valid." };
+  }
+
+  try {
+    const existing = await prisma.document.findUnique({
+      where: { id: input.id },
+      select: { id: true, projectId: true },
+    });
+    if (!existing) {
+      return { ok: false, error: "Dokumen tidak ditemukan." };
+    }
+
+    await requireProjectMembership(
+      user,
+      existing.projectId,
+      "document:approve"
+    );
+
+    const safeMappings: MergeMappingInput[] = Array.isArray(input.mappings)
+      ? input.mappings
+          .filter(
+            (m) =>
+              typeof m?.candidateKey === "string" &&
+              (m.targetRequirementId === null || isUuid(m.targetRequirementId))
+          )
+          .map((m) => ({
+            candidateKey: m.candidateKey,
+            targetRequirementId: m.targetRequirementId,
+          }))
+      : [];
+
+    const summary = await commitDocumentMerge({
+      projectId: existing.projectId,
+      documentId: existing.id,
+      userId: user.id,
+      revisionMode: input.revisionMode,
+      mappings: safeMappings,
+    });
+
+    const updated = await prisma.document.findUniqueOrThrow({
+      where: { id: existing.id },
+      include: { _count: { select: { ssotRevisions: true } } },
+    });
+
+    revalidateDocumentViews();
+    return {
+      ok: true,
+      document: mapDocumentRowToItem(updated),
+      summary,
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      error: getFriendlyActionError(
+        error,
+        "Gagal melakukan merge ke Living SSOT Catalog."
       ),
     };
   }
@@ -197,14 +335,25 @@ export async function updateDocumentStatusAction(input: {
       "document:approve"
     );
 
-    const markReady = input.status === "Ready";
-    const updated = await prisma.document.update({
+    if (input.status === "Draft") {
+      await unmergeDocument({
+        projectId: existing.projectId,
+        documentId: existing.id,
+      });
+    } else {
+      await prisma.document.update({
+        where: { id: existing.id },
+        data: {
+          status: "READY",
+          approvedById: user.id,
+          approvedAt: new Date(),
+        },
+      });
+    }
+
+    const updated = await prisma.document.findUniqueOrThrow({
       where: { id: existing.id },
-      data: {
-        status: markReady ? "READY" : "DRAFT",
-        approvedById: markReady ? user.id : null,
-        approvedAt: markReady ? new Date() : null,
-      },
+      include: { _count: { select: { ssotRevisions: true } } },
     });
 
     revalidateDocumentViews();
@@ -232,7 +381,7 @@ export async function deleteDocumentAction(input: {
   try {
     const existing = await prisma.document.findUnique({
       where: { id: input.id },
-      select: { id: true, projectId: true },
+      select: { id: true, projectId: true, kind: true },
     });
     if (!existing) {
       return { ok: false, error: "Dokumen tidak ditemukan." };
@@ -247,6 +396,8 @@ export async function deleteDocumentAction(input: {
     await prisma.document.delete({
       where: { id: existing.id },
     });
+
+    await rebuildMaterializedRequirements(existing.projectId, existing.kind);
 
     revalidateDocumentViews();
     return { ok: true, deletedId: existing.id };

@@ -57,6 +57,28 @@ enum DocumentStatus {
   ARCHIVED
 }
 
+enum DocumentRevisionMode {
+  BASELINE
+  INCREMENTAL
+}
+
+enum RequirementBucket {
+  SUMMARY
+  DETAIL
+  GENERAL
+}
+
+enum RequirementStatus {
+  ACTIVE
+  DEPRECATED
+}
+
+enum RequirementChangeType {
+  ADDED
+  MODIFIED
+  DEPRECATED
+}
+
 enum ConversionStatus {
   PENDING
   PROCESSING
@@ -144,16 +166,18 @@ model Project {
   createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt   DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  createdBy    User                 @relation("ProjectCreator", fields: [createdById], references: [id])
-  environments ProjectEnvironment[]
-  members      ProjectMember[]
-  invitations  ProjectInvitation[]
-  documents    Document[]
-  summaries    ProjectSummary[]
-  aiSyncRuns   AiSyncRun[]
-  businessRules BusinessRule[]
-  apiEndpoints ApiEndpoint[]
-  comparisons  DocumentComparison[]
+  createdBy         User                      @relation("ProjectCreator", fields: [createdById], references: [id])
+  environments      ProjectEnvironment[]
+  members           ProjectMember[]
+  invitations       ProjectInvitation[]
+  documents         Document[]
+  summaries         ProjectSummary[]
+  aiSyncRuns        AiSyncRun[]
+  businessRules     BusinessRule[]
+  apiEndpoints      ApiEndpoint[]
+  comparisons       DocumentComparison[]
+  ssotRequirements  SsotRequirement[]
+  ssotRevisions     SsotRequirementRevision[]
 
   @@map("projects")
 }
@@ -228,9 +252,10 @@ model Document {
   sourcePdfKey       String?          @map("source_pdf_key")
   sourcePdfSizeBytes BigInt?          @map("source_pdf_size_bytes")
   sourcePdfSha256    String?          @map("source_pdf_sha256") @db.Char(64)
-  markdownContent    String           @default("") @map("markdown_content")
-  status             DocumentStatus   @default(DRAFT)
-  conversionStatus   ConversionStatus @default(PENDING) @map("conversion_status")
+  markdownContent    String               @default("") @map("markdown_content")
+  status             DocumentStatus       @default(DRAFT)
+  revisionMode       DocumentRevisionMode @default(INCREMENTAL) @map("revision_mode")
+  conversionStatus   ConversionStatus     @default(PENDING) @map("conversion_status")
   conversionError    String?          @map("conversion_error")
   previousDocumentId String?          @map("previous_document_id") @db.Uuid
   relatedFdId        String?          @map("related_fd_id") @db.Uuid
@@ -249,8 +274,11 @@ model Document {
   approvedBy        User?                @relation("DocumentApprover", fields: [approvedById], references: [id], onDelete: SetNull)
   businessRules     BusinessRule[]
   apiEndpoints      ApiEndpoint[]
-  sourceComparisons DocumentComparison[] @relation("ComparisonSource")
-  targetComparisons DocumentComparison[] @relation("ComparisonTarget")
+  sourceComparisons DocumentComparison[]      @relation("ComparisonSource")
+  targetComparisons DocumentComparison[]      @relation("ComparisonTarget")
+  firstRequirements SsotRequirement[]         @relation("RequirementFirstDoc")
+  lastRequirements  SsotRequirement[]         @relation("RequirementLastDoc")
+  ssotRevisions     SsotRequirementRevision[]
 
   @@unique([projectId, filename])
   @@index([projectId, kind, timelineOrder])
@@ -412,4 +440,61 @@ model DocumentDiffItem {
 
   @@index([comparisonId, sortOrder])
   @@map("document_diff_items")
+}
+
+// ---------------------------------------------------------------------------
+// F. Living SSOT Catalog (O(N) Event-Sourced Requirement Revisions)
+// ---------------------------------------------------------------------------
+
+model SsotRequirement {
+  id              String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projectId       String            @map("project_id") @db.Uuid
+  kind            DocumentKind
+  ssotCode        String            @map("ssot_code") @db.VarChar(32)
+  bucket          RequirementBucket @default(GENERAL)
+  category        String            @db.VarChar(120)
+  title           String            @db.VarChar(150)
+  content         String
+  status          RequirementStatus @default(ACTIVE)
+  firstDocumentId String?           @map("first_document_id") @db.Uuid
+  lastDocumentId  String?           @map("last_document_id") @db.Uuid
+  lastSourceRef   String            @map("last_source_ref") @db.VarChar(60)
+  sortOrder       Int               @default(0) @map("sort_order")
+  createdAt       DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  project       Project                   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  firstDocument Document?                 @relation("RequirementFirstDoc", fields: [firstDocumentId], references: [id], onDelete: SetNull)
+  lastDocument  Document?                 @relation("RequirementLastDoc", fields: [lastDocumentId], references: [id], onDelete: SetNull)
+  revisions     SsotRequirementRevision[]
+
+  @@unique([projectId, kind, ssotCode])
+  @@index([projectId, kind, status, sortOrder])
+  @@map("ssot_requirements")
+}
+
+model SsotRequirementRevision {
+  id            String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projectId     String                @map("project_id") @db.Uuid
+  kind          DocumentKind
+  requirementId String                @map("requirement_id") @db.Uuid
+  documentId    String                @map("document_id") @db.Uuid
+  ssotCode      String                @map("ssot_code") @db.VarChar(32)
+  bucket        RequirementBucket
+  category      String                @db.VarChar(120)
+  title         String                @db.VarChar(150)
+  sourceRef     String                @map("source_ref") @db.VarChar(60)
+  changeType    RequirementChangeType @map("change_type")
+  prevContent   String?               @map("prev_content")
+  nextContent   String                @map("next_content")
+  createdAt     DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  project     Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  requirement SsotRequirement @relation(fields: [requirementId], references: [id], onDelete: Cascade)
+  document    Document        @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@unique([documentId, requirementId])
+  @@index([projectId, kind, documentId])
+  @@index([requirementId, createdAt])
+  @@map("ssot_requirement_revisions")
 }

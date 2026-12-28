@@ -2,6 +2,14 @@ export type DocumentKind = "FD" | "TD";
 
 export type DocumentStatus = "Ready" | "Draft";
 
+export type DocumentRevisionMode = "BASELINE" | "INCREMENTAL";
+
+export type SsotBucket = "SUMMARY" | "DETAIL" | "GENERAL";
+
+export type SsotRequirementStatus = "ACTIVE" | "DEPRECATED";
+
+export type SsotChangeType = "ADDED" | "MODIFIED" | "DEPRECATED";
+
 export type DiffStatus = "added" | "modified" | "breaking" | "unchanged";
 
 export type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
@@ -130,8 +138,56 @@ export interface DocumentItem {
   kind: DocumentKind;
   versionLabel: string;
   status: DocumentStatus;
+  revisionMode: DocumentRevisionMode;
+  mergedCount: number;
   sourcePdf: string;
   dateLabel: string;
   title: string;
   markdown: string;
+}
+
+export interface SsotRequirementItem {
+  id: string;
+  ssotCode: string;
+  kind: DocumentKind;
+  bucket: SsotBucket;
+  category: string;
+  title: string;
+  content: string;
+  status: SsotRequirementStatus;
+  lastSourceRef: string;
+  lastVersionLabel: string | null;
+  firstVersionLabel: string | null;
+  revisionCount: number;
+  updatedAtIso: string;
+}
+
+export interface SsotRevisionHistoryItem {
+  id: string;
+  ssotCode: string;
+  documentVersionLabel: string;
+  documentTitle: string;
+  sourceRef: string;
+  changeType: SsotChangeType;
+  prevContent: string | null;
+  nextContent: string;
+  createdAtIso: string;
+}
+
+export interface MergeCandidatePreview {
+  candidateKey: string;
+  bucket: SsotBucket;
+  category: string;
+  title: string;
+  sourceRef: string;
+  content: string;
+  suggestedMatchId: string | null;
+  suggestedMatchCode: string | null;
+  suggestedMatchTitle: string | null;
+  suggestedScore: number;
+}
+
+export interface MergeMappingInput {
+  candidateKey: string;
+  targetRequirementId: string | null;
 }

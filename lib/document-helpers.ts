@@ -1,4 +1,8 @@
-import type { DocumentItem, DocumentKind } from "@/types/centrion";
+import type {
+  DocumentItem,
+  DocumentKind,
+  DocumentRevisionMode,
+} from "@/types/centrion";
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -21,6 +25,8 @@ export function mapDocumentRowToItem(doc: {
   kind: DocumentKind;
   versionLabel: string;
   status: string;
+  revisionMode?: DocumentRevisionMode;
+  _count?: { ssotRevisions?: number };
   sourcePdfName: string | null;
   effectiveDate: Date | null;
   createdAt: Date;
@@ -33,6 +39,8 @@ export function mapDocumentRowToItem(doc: {
     kind: doc.kind,
     versionLabel: doc.versionLabel,
     status: doc.status === "READY" ? "Ready" : "Draft",
+    revisionMode: doc.revisionMode ?? "INCREMENTAL",
+    mergedCount: doc._count?.ssotRevisions ?? 0,
     sourcePdf: doc.sourcePdfName ?? `${doc.filename}.pdf`,
     dateLabel: formatDocumentDateId(doc.effectiveDate ?? doc.createdAt),
     title: doc.title,

@@ -3,20 +3,20 @@ import { getVersionDataset } from "@/lib/queries";
 import { VersionWorkspace } from "../_components/VersionWorkspace";
 
 async function FdVersionContent() {
-  const {
-    dataset,
-    initialDiffItems,
-    initialCounts,
-    initialScope,
-    capabilities,
-  } = await getVersionDataset("FD");
+  const data = await getVersionDataset("FD");
   return (
     <VersionWorkspace
-      dataset={dataset}
-      initialDiffItems={initialDiffItems}
-      initialCounts={initialCounts}
-      initialScope={initialScope}
-      capabilities={capabilities}
+      dataset={data.dataset}
+      initialDiffItems={data.initialDiffItems}
+      initialCounts={data.initialCounts}
+      initialScope={data.initialScope}
+      compareMode={data.compareMode}
+      baselineDocId={data.baselineDocId}
+      unmergedReadyCount={data.unmergedReadyCount}
+      catalogRequirements={data.catalogRequirements}
+      masterMarkdown={data.masterMarkdown}
+      projectCode={data.projectCode}
+      capabilities={data.capabilities}
     />
   );
 }

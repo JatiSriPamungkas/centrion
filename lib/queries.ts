@@ -4,6 +4,10 @@ import { prisma } from "@/lib/prisma";
 import { ROLE_DISPLAY_LABELS, type ProjectCapabilities } from "@/lib/rbac";
 import type { DiffScope } from "@/lib/markdown-diff";
 import {
+  compareSsotVersions,
+  getLivingCatalogData,
+} from "@/lib/ssot-service";
+import {
   getDefaultDiffScope,
   getOrComputeDocumentComparison,
 } from "@/lib/version-compare";
@@ -18,6 +22,7 @@ import type {
   DocumentKind,
   MiniVersionGroup,
   ProjectInfo,
+  SsotRequirementItem,
   UserProfile,
   VersionDataset,
 } from "@/types/centrion";
@@ -258,6 +263,11 @@ export async function getDocumentsData(): Promise<DocumentsPageData> {
       { timelineOrder: "desc" },
       { createdAt: "desc" },
     ],
+    include: {
+      _count: {
+        select: { ssotRevisions: true },
+      },
+    },
   });
 
   return {
@@ -271,6 +281,12 @@ export interface VersionPageData {
   initialDiffItems: ComputedDiffRow[];
   initialCounts: DiffSummaryCounts;
   initialScope: DiffScope;
+  compareMode: "ssot" | "markdown";
+  baselineDocId: string;
+  unmergedReadyCount: number;
+  catalogRequirements: SsotRequirementItem[];
+  masterMarkdown: string;
+  projectCode: string;
   capabilities: ProjectCapabilities;
 }
 
@@ -280,17 +296,30 @@ export async function getVersionDataset(
   const { project: activeProject, capabilities } =
     await getAuthorizedProjectContext();
 
-  const docs = await prisma.document.findMany({
-    where: { projectId: activeProject.id, kind },
-    orderBy: [{ timelineOrder: "asc" }, { createdAt: "asc" }],
-    select: {
-      id: true,
-      versionLabel: true,
-      title: true,
-      effectiveDate: true,
-      createdAt: true,
-    },
-  });
+  const [docs, revisionCount, catalog] = await Promise.all([
+    prisma.document.findMany({
+      where: { projectId: activeProject.id, kind },
+      orderBy: [{ timelineOrder: "asc" }, { createdAt: "asc" }],
+      select: {
+        id: true,
+        versionLabel: true,
+        title: true,
+        status: true,
+        revisionMode: true,
+        effectiveDate: true,
+        createdAt: true,
+        _count: { select: { ssotRevisions: true } },
+      },
+    }),
+    prisma.ssotRequirementRevision.count({
+      where: { projectId: activeProject.id, kind },
+    }),
+    getLivingCatalogData({
+      projectId: activeProject.id,
+      projectCode: activeProject.code,
+      kind,
+    }),
+  ]);
 
   const versions = docs.map((doc) => {
     const date = doc.effectiveDate ?? doc.createdAt;
@@ -303,10 +332,16 @@ export async function getVersionDataset(
     };
   });
 
+  const baselineDoc =
+    docs.find((d) => d.revisionMode === "BASELINE") ?? docs[0];
   const defaultSourceId =
     versions.length >= 2 ? versions[versions.length - 2].id : versions[0]?.id ?? "";
   const defaultTargetId = versions[versions.length - 1]?.id ?? "";
   const initialScope = getDefaultDiffScope(kind);
+  const useSsotReplay = revisionCount > 0;
+  const unmergedReadyCount = docs.filter(
+    (d) => d.status === "READY" && d._count.ssotRevisions === 0
+  ).length;
 
   let initialDiffItems: ComputedDiffRow[] = [];
   let initialCounts: DiffSummaryCounts = {
@@ -317,15 +352,26 @@ export async function getVersionDataset(
   };
 
   if (versions.length >= 2 && defaultSourceId && defaultTargetId) {
-    const comparison = await getOrComputeDocumentComparison({
-      projectId: activeProject.id,
-      kind,
-      sourceDocId: defaultSourceId,
-      targetDocId: defaultTargetId,
-      scope: initialScope,
-    });
-    initialDiffItems = comparison.items;
-    initialCounts = comparison.counts;
+    if (useSsotReplay) {
+      const ssotDiff = await compareSsotVersions({
+        projectId: activeProject.id,
+        kind,
+        sourceDocId: defaultSourceId,
+        targetDocId: defaultTargetId,
+      });
+      initialDiffItems = ssotDiff.items;
+      initialCounts = ssotDiff.counts;
+    } else {
+      const comparison = await getOrComputeDocumentComparison({
+        projectId: activeProject.id,
+        kind,
+        sourceDocId: defaultSourceId,
+        targetDocId: defaultTargetId,
+        scope: initialScope,
+      });
+      initialDiffItems = comparison.items;
+      initialCounts = comparison.counts;
+    }
   }
 
   return {
@@ -334,8 +380,8 @@ export async function getVersionDataset(
       title: "Document Version",
       subtitle:
         kind === "FD"
-          ? `Compare Functional Design (FD) revisions focused on Business Requirement items across ${activeProject.code} versions.`
-          : "Compare Technical Document (TD) revisions, API endpoints, payloads, and linked FD metadata across versions.",
+          ? `Living SSOT Catalog & revision comparison for ${activeProject.code} Functional Design (FD).`
+          : "Compare Technical Document (TD) revisions, API endpoints, payloads, and Living SSOT items.",
       breadcrumbLabel: kind === "FD" ? "Functional Design" : "Technical Document",
       sourceLabelPrefix: kind,
       totalVersionCount: versions.length,
@@ -347,6 +393,12 @@ export async function getVersionDataset(
     initialDiffItems,
     initialCounts,
     initialScope,
+    compareMode: useSsotReplay ? "ssot" : "markdown",
+    baselineDocId: baselineDoc?.id ?? "",
+    unmergedReadyCount,
+    catalogRequirements: catalog.requirements,
+    masterMarkdown: catalog.masterMarkdown,
+    projectCode: activeProject.code,
     capabilities,
   };
 }

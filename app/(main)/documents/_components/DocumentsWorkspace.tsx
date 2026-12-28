@@ -10,6 +10,7 @@ import {
   Download,
   Eye,
   FilePenLine,
+  GitMerge,
   Loader2,
   Pencil,
   Settings2,
@@ -18,8 +19,14 @@ import {
 import { toast } from "sonner";
 import type { PdfConversionStats } from "@/lib/pdf-to-markdown";
 import type { ProjectCapabilities } from "@/lib/rbac";
+import type { MergePreviewResult } from "@/lib/ssot-service";
 import { cn } from "@/lib/utils";
-import type { DocumentItem, DocumentKind } from "@/types/centrion";
+import type {
+  DocumentItem,
+  DocumentKind,
+  DocumentRevisionMode,
+  MergeMappingInput,
+} from "@/types/centrion";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -33,7 +40,9 @@ import {
 } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  commitDocumentMergeAction,
   deleteDocumentAction,
+  previewDocumentMergeAction,
   saveDocumentContentAction,
   updateDocumentMetadataAction,
   updateDocumentStatusAction,
@@ -44,6 +53,7 @@ import {
 } from "./DocumentListSidebar";
 import { EditDocumentDialog } from "./EditDocumentDialog";
 import { MarkdownPreview } from "./MarkdownPreview";
+import { MergeCatalogDialog } from "./MergeCatalogDialog";
 import {
   UploadPdfDialog,
   type ConvertedSavedPayload,
@@ -72,6 +82,10 @@ export function DocumentsWorkspace({
   const [uploadOpen, setUploadOpen] = React.useState(false);
   const [editMetaOpen, setEditMetaOpen] = React.useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = React.useState(false);
+  const [mergeOpen, setMergeOpen] = React.useState(false);
+  const [mergeLoading, setMergeLoading] = React.useState(false);
+  const [mergePreview, setMergePreview] =
+    React.useState<MergePreviewResult | null>(null);
   const [isSaving, setIsSaving] = React.useState(false);
   const [isUpdatingStatus, setIsUpdatingStatus] = React.useState(false);
   const [isDeleting, setIsDeleting] = React.useState(false);
@@ -169,17 +183,64 @@ export function DocumentsWorkspace({
     }
   }
 
+  async function handleOpenMergeDialog() {
+    if (!capabilities.canApproveDocument || !selectedDoc) return;
+    setMergeOpen(true);
+    setMergeLoading(true);
+    setMergePreview(null);
+    try {
+      const res = await previewDocumentMergeAction({ id: selectedDoc.id });
+      if (!res.ok) {
+        toast.error(res.error);
+        setMergeOpen(false);
+        return;
+      }
+      setMergePreview(res.preview);
+    } catch {
+      toast.error("Gagal menyiapkan preview merge SSOT.");
+      setMergeOpen(false);
+    } finally {
+      setMergeLoading(false);
+    }
+  }
+
+  async function handleCommitMerge(input: {
+    id: string;
+    revisionMode: DocumentRevisionMode;
+    mappings: MergeMappingInput[];
+  }): Promise<string | null> {
+    try {
+      const res = await commitDocumentMergeAction(input);
+      if (!res.ok) {
+        return res.error;
+      }
+      setDocuments((prev) =>
+        prev.map((doc) => (doc.id === res.document.id ? res.document : doc))
+      );
+      toast.success(
+        `Merged ${res.document.filename}: +${res.summary.addedCount} baru, ~${res.summary.modifiedCount} update (total aktif: ${res.summary.totalCatalogActive}).`
+      );
+      return null;
+    } catch {
+      return "Gagal melakukan merge ke Living SSOT Catalog.";
+    }
+  }
+
   async function handleToggleStatus() {
     if (!capabilities.canApproveDocument || !selectedDoc || isUpdatingStatus) {
       return;
     }
 
-    const nextStatus = selectedDoc.status === "Ready" ? "Draft" : "Ready";
+    if (selectedDoc.status === "Draft") {
+      await handleOpenMergeDialog();
+      return;
+    }
+
     setIsUpdatingStatus(true);
     try {
       const result = await updateDocumentStatusAction({
         id: selectedDoc.id,
-        status: nextStatus,
+        status: "Draft",
       });
 
       if (!result.ok) {
@@ -193,9 +254,7 @@ export function DocumentsWorkspace({
         )
       );
       toast.success(
-        nextStatus === "Ready"
-          ? `${result.document.filename} ditandai Ready.`
-          : `${result.document.filename} dikembalikan ke Draft.`
+        `${result.document.filename} dikembalikan ke Draft dan dikeluarkan dari snapshot aktif.`
       );
     } catch {
       toast.error("Gagal memperbarui status dokumen.");
@@ -347,32 +406,48 @@ export function DocumentsWorkspace({
                     </Button>
 
                     {capabilities.canApproveDocument ? (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        disabled={isUpdatingStatus}
-                        onClick={handleToggleStatus}
-                        className={cn(
-                          "h-9 gap-1.5 rounded-[8px] px-3 text-[13px] font-semibold",
-                          selectedDoc.status === "Ready"
-                            ? "border-[#fde68a] bg-[#fffbeb] text-[#92400e] hover:bg-[#fef3c7] hover:text-[#78350f]"
-                            : "border-[#bbf7d0] bg-[#f0fdf4] text-[#15803d] hover:bg-[#dcfce7] hover:text-[#166534]"
-                        )}
-                      >
-                        {isUpdatingStatus ? (
-                          <Loader2 className="size-3.5 animate-spin" />
-                        ) : selectedDoc.status === "Ready" ? (
-                          <FilePenLine className="size-3.5" />
-                        ) : (
-                          <CheckCircle2 className="size-3.5" />
-                        )}
-                        <span>
-                          {selectedDoc.status === "Ready"
-                            ? "Set Draft"
-                            : "Mark Ready"}
-                        </span>
-                      </Button>
+                      <>
+                        {selectedDoc.status === "Ready" &&
+                        selectedDoc.mergedCount === 0 ? (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={handleOpenMergeDialog}
+                            className="h-9 gap-1.5 rounded-[8px] border-centrion-sky/80 bg-[#eff6ff] px-3 text-[13px] font-semibold text-centrion-primary hover:bg-[#dbeafe]"
+                          >
+                            <GitMerge className="size-3.5" />
+                            <span>Sync SSOT</span>
+                          </Button>
+                        ) : null}
+
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={isUpdatingStatus}
+                          onClick={handleToggleStatus}
+                          className={cn(
+                            "h-9 gap-1.5 rounded-[8px] px-3 text-[13px] font-semibold",
+                            selectedDoc.status === "Ready"
+                              ? "border-[#fde68a] bg-[#fffbeb] text-[#92400e] hover:bg-[#fef3c7] hover:text-[#78350f]"
+                              : "border-[#bbf7d0] bg-[#f0fdf4] text-[#15803d] hover:bg-[#dcfce7] hover:text-[#166534]"
+                          )}
+                        >
+                          {isUpdatingStatus ? (
+                            <Loader2 className="size-3.5 animate-spin" />
+                          ) : selectedDoc.status === "Ready" ? (
+                            <FilePenLine className="size-3.5" />
+                          ) : (
+                            <CheckCircle2 className="size-3.5" />
+                          )}
+                          <span>
+                            {selectedDoc.status === "Ready"
+                              ? "Set Draft"
+                              : "Mark Ready & Merge"}
+                          </span>
+                        </Button>
+                      </>
                     ) : null}
 
                     {capabilities.canEditDocument ? (
@@ -613,11 +688,22 @@ export function DocumentsWorkspace({
 
       {capabilities.canEditDocument ? (
         <EditDocumentDialog
-          key={`${selectedDoc?.id ?? "none"}-${editMetaOpen ? "open" : "closed"}`}
+          key={`edit-${selectedDoc?.id ?? "none"}-${editMetaOpen ? "open" : "closed"}`}
           open={editMetaOpen}
           document={selectedDoc}
           onOpenChange={setEditMetaOpen}
           onSave={handleSaveMetadata}
+        />
+      ) : null}
+
+      {capabilities.canApproveDocument ? (
+        <MergeCatalogDialog
+          key={`merge-${mergePreview?.documentId ?? "none"}-${mergeOpen ? "open" : "closed"}`}
+          open={mergeOpen}
+          preview={mergePreview}
+          loading={mergeLoading}
+          onOpenChange={setMergeOpen}
+          onCommit={handleCommitMerge}
         />
       ) : null}
 

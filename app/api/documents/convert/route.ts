@@ -179,6 +179,13 @@ export async function POST(request: Request) {
       orderBy: [{ timelineOrder: "desc" }, { createdAt: "desc" }],
       select: { id: true, timelineOrder: true },
     });
+    const rawRevisionMode = formData.get("revisionMode");
+    const revisionMode =
+      rawRevisionMode === "BASELINE" || rawRevisionMode === "INCREMENTAL"
+        ? rawRevisionMode
+        : latestDoc
+          ? "INCREMENTAL"
+          : "BASELINE";
 
     const created = await prisma.document.create({
       data: {
@@ -194,6 +201,7 @@ export async function POST(request: Request) {
         sourcePdfSha256: sha256,
         markdownContent: result.markdown,
         status: "DRAFT",
+        revisionMode,
         conversionStatus: "SUCCEEDED",
         previousDocumentId: latestDoc?.id ?? null,
         uploadedById: user.id,
