@@ -19,7 +19,6 @@ async function DashboardContent() {
         <SpecificationSection
           businessRules={businessRules}
           endpoints={endpoints}
-          canResync={capabilities.canResync}
         />
       </div>
 

@@ -927,3 +927,472 @@ export function buildMasterSsotMarkdown(
 
   return lines.join("\n").trimEnd() + "\n";
 }
+
+export interface MappedBusinessRule {
+  ruleCode: string;
+  menu: string;
+  description: string;
+  message: string;
+  sourceDocumentId: string | null;
+}
+
+const FD_RULE_KV_KEYS = new Set([
+  "MENU",
+  "FUNCTION",
+  "FEATURE",
+  "FITUR",
+  "GENERAL REQUIREMENT",
+  "DETAIL REQUIREMENT",
+  "VALIDATION RULE",
+  "REQUIREMENT",
+  "PRIORITY",
+  "MESSAGE",
+  "ERROR MESSAGE",
+  "PESAN",
+]);
+
+function parseFdRequirementFields(content: string): Map<string, string> {
+  const map = new Map<string, string>();
+  let lastKey: string | null = null;
+
+  for (const rawLine of content.split(/\r?\n/)) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) continue;
+
+    const colonIdx = trimmed.indexOf(":");
+    if (colonIdx > 0) {
+      const candidateKey = trimmed.slice(0, colonIdx).trim().toUpperCase();
+      if (FD_RULE_KV_KEYS.has(candidateKey)) {
+        const val = trimmed.slice(colonIdx + 1).trim();
+        map.set(candidateKey, val);
+        lastKey = candidateKey;
+        continue;
+      }
+    }
+
+    if (lastKey) {
+      const prev = map.get(lastKey) ?? "";
+      map.set(lastKey, prev ? `${prev}\n${trimmed}` : trimmed);
+    }
+  }
+
+  return map;
+}
+
+/**
+ * Selects unique active FD requirements (preferring SUMMARY and only appending
+ * DETAIL/GENERAL items that do not have a matching SUMMARY twin) and maps them
+ * cleanly onto the Dashboard `business_rules` table shape.
+ */
+export function selectBusinessRulesFromFdRequirements(
+  requirements: {
+    ssotCode: string;
+    bucket: SsotBucket;
+    category: string;
+    title: string;
+    content: string;
+    lastSourceRef: string;
+    lastDocumentId: string | null;
+    lastVersionLabel: string | null;
+    sortOrder: number;
+  }[]
+): MappedBusinessRule[] {
+  const ordered = [...requirements].sort((a, b) => a.sortOrder - b.sortOrder);
+  const summaries = ordered.filter((r) => r.bucket === "SUMMARY");
+  const others = ordered.filter((r) => r.bucket !== "SUMMARY");
+
+  const coveredTitles = new Set(
+    summaries.map((r) => r.title.toLowerCase().replace(/\s+/g, " ").trim())
+  );
+  const coveredDocRefs = new Set(
+    summaries.map((r) => `${r.lastDocumentId ?? ""}::${r.lastSourceRef.toUpperCase()}`)
+  );
+
+  const selected = [...summaries];
+  for (const item of others) {
+    const normTitle = item.title.toLowerCase().replace(/\s+/g, " ").trim();
+    const docRefKey = `${item.lastDocumentId ?? ""}::${item.lastSourceRef.toUpperCase()}`;
+    if (coveredTitles.has(normTitle) || coveredDocRefs.has(docRefKey)) {
+      continue;
+    }
+    coveredTitles.add(normTitle);
+    coveredDocRefs.add(docRefKey);
+    selected.push(item);
+  }
+
+  return selected.map((req) => {
+    const kv = parseFdRequirementFields(req.content);
+    const categoryParts = req.category.split("·").map((p) => p.trim());
+    const menuFallback =
+      categoryParts.length >= 2
+        ? categoryParts[categoryParts.length - 1]
+        : req.category;
+    const menu = (kv.get("MENU") || menuFallback || req.title)
+      .slice(0, 120)
+      .trim();
+
+    const bodyText =
+      kv.get("GENERAL REQUIREMENT") ||
+      kv.get("DETAIL REQUIREMENT") ||
+      kv.get("VALIDATION RULE") ||
+      kv.get("REQUIREMENT") ||
+      req.content.trim();
+    const fnTitle = (
+      kv.get("FUNCTION") ||
+      kv.get("FEATURE") ||
+      kv.get("FITUR") ||
+      req.title
+    ).trim();
+
+    const description =
+      fnTitle &&
+      bodyText &&
+      !bodyText.toLowerCase().startsWith(fnTitle.toLowerCase())
+        ? `${fnTitle} — ${bodyText}`
+        : bodyText || fnTitle;
+
+    const explicitMessage =
+      kv.get("MESSAGE") || kv.get("ERROR MESSAGE") || kv.get("PESAN") || "";
+    const priority = kv.get("PRIORITY") ?? "";
+    const refLabel = req.lastVersionLabel
+      ? `${req.lastSourceRef} (${req.lastVersionLabel})`
+      : req.lastSourceRef;
+    const metaFallback = priority
+      ? `Priority: ${priority} · ${refLabel}`
+      : refLabel;
+
+    return {
+      ruleCode: req.ssotCode.slice(0, 50),
+      menu: menu || "General",
+      description: description || req.title,
+      message: explicitMessage || metaFallback,
+      sourceDocumentId: req.lastDocumentId,
+    };
+  });
+}
+
+export type MappedHttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+
+export interface MappedEndpointField {
+  location: "HEADER" | "QUERY" | "BODY";
+  name: string;
+  dataType: string;
+  isRequired: boolean;
+  description: string;
+  example: string | null;
+  versionHistory: string | null;
+}
+
+export interface MappedApiEndpoint {
+  serviceName: string;
+  method: MappedHttpMethod;
+  path: string;
+  description: string;
+  breakingNote: string | null;
+  mockBodyJson: Record<string, unknown> | unknown[] | null;
+  sourceDocumentId: string | null;
+  fields: MappedEndpointField[];
+}
+
+export interface MappedProjectEnvironment {
+  kind: "DEVELOPMENT" | "STAGING" | "PRODUCTION";
+  label: string;
+  url: string;
+}
+
+const VALID_HTTP_METHODS = new Set<MappedHttpMethod>([
+  "GET",
+  "POST",
+  "PUT",
+  "PATCH",
+  "DELETE",
+]);
+
+function parseTdKvLines(content: string): Map<string, string> {
+  const map = new Map<string, string>();
+  let lastKey: string | null = null;
+
+  for (const rawLine of content.split(/\r?\n/)) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) continue;
+    const colonIdx = trimmed.indexOf(":");
+    if (colonIdx > 0) {
+      const candidateKey = normalizeTdParamKey(trimmed.slice(0, colonIdx));
+      if (TD_PARAM_KEY_REGEX.test(candidateKey)) {
+        map.set(candidateKey, trimmed.slice(colonIdx + 1).trim());
+        lastKey = candidateKey;
+        continue;
+      }
+    }
+    if (lastKey) {
+      const prev = map.get(lastKey) ?? "";
+      map.set(lastKey, prev ? `${prev}\n${trimmed}` : trimmed);
+    }
+  }
+
+  return map;
+}
+
+function inferJsonValueType(value: unknown): string {
+  if (value === null) return "nullable";
+  if (Array.isArray(value)) return "array";
+  return typeof value;
+}
+
+function inferFieldTypeFromName(name: string): string {
+  const lower = name.toLowerCase();
+  if (/(?:^|_)(?:file|photo|image|avatar|attachment)(?:$|_)/.test(lower)) {
+    return "file";
+  }
+  if (/(?:^|_)(?:count|qty|amount|total|price|age|limit|page|size|latitude|longitude|lat|lng)(?:$|_)/.test(lower)) {
+    return "number";
+  }
+  if (/^(?:is_|has_|can_)/.test(lower)) {
+    return "boolean";
+  }
+  return "string";
+}
+
+function isValidHttpUrl(raw: string): boolean {
+  try {
+    const parsed = new URL(raw.trim());
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+function parseFieldList(
+  raw: string,
+  location: "HEADER" | "QUERY" | "BODY",
+  versionLabel: string | null,
+  descriptionFallback: string
+): MappedEndpointField[] {
+  const parts = raw
+    .split(/[\n,;]+/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+  const fields: MappedEndpointField[] = [];
+  const seen = new Set<string>();
+  for (const part of parts) {
+    // Support "name: value" or plain "field_name"
+    const colon = part.indexOf(":");
+    const rawName = (colon > 0 ? part.slice(0, colon) : part)
+      .replace(/[`*]/g, "")
+      .trim()
+      .slice(0, 120);
+    if (!rawName || seen.has(rawName.toLowerCase())) continue;
+    seen.add(rawName.toLowerCase());
+
+    const example = colon > 0 ? part.slice(colon + 1).trim() || null : null;
+    fields.push({
+      location,
+      name: rawName,
+      dataType: inferFieldTypeFromName(rawName),
+      isRequired: true,
+      description: descriptionFallback,
+      example,
+      versionHistory: location === "BODY" ? versionLabel : null,
+    });
+  }
+  return fields;
+}
+
+/**
+ * Deterministically maps active TD Living Catalog API specs into Dashboard
+ * `api_endpoints` + `api_endpoint_fields` AND extracts unique `HOST DEV` /
+ * `HOST STAGING` / `HOST PROD` links for `project_environments`.
+ */
+export function selectApiSpecsAndEnvsFromTdRequirements(
+  requirements: {
+    ssotCode: string;
+    bucket: SsotBucket;
+    title: string;
+    content: string;
+    lastSourceRef: string;
+    lastDocumentId: string | null;
+    lastVersionLabel: string | null;
+    sortOrder: number;
+  }[]
+): {
+  endpoints: MappedApiEndpoint[];
+  environments: MappedProjectEnvironment[];
+} {
+  const ordered = [...requirements].sort((a, b) => a.sortOrder - b.sortOrder);
+  const endpoints: MappedApiEndpoint[] = [];
+  const seenMethodPath = new Set<string>();
+
+  let devUrl: string | null = null;
+  let stagingUrl: string | null = null;
+  let prodUrl: string | null = null;
+
+  for (const req of ordered) {
+    const kv = parseTdKvLines(req.content);
+    if (kv.size === 0) continue;
+
+    // Collect environment URLs from any TD API spec
+    const rawDev = kv.get("HOST DEV");
+    if (!devUrl && rawDev && isValidHttpUrl(rawDev)) devUrl = rawDev.trim();
+    const rawStaging = kv.get("HOST STAGING") ?? kv.get("HOST UAT");
+    if (!stagingUrl && rawStaging && isValidHttpUrl(rawStaging)) {
+      stagingUrl = rawStaging.trim();
+    }
+    const rawProd = kv.get("HOST PROD");
+    if (!prodUrl && rawProd && isValidHttpUrl(rawProd)) prodUrl = rawProd.trim();
+
+    const rawEndpoint = kv.get("ENDPOINT") ?? "";
+    const rawMethod = (kv.get("METHOD") ?? "").toUpperCase();
+    if (!rawEndpoint && !rawMethod) continue;
+
+    const method: MappedHttpMethod = VALID_HTTP_METHODS.has(
+      rawMethod as MappedHttpMethod
+    )
+      ? (rawMethod as MappedHttpMethod)
+      : "POST";
+
+    const [pathOnly, rawQueryString] = (rawEndpoint || `/${req.ssotCode.toLowerCase()}`).split("?");
+    const normalizedPath = (pathOnly.startsWith("/") ? pathOnly : `/${pathOnly}`)
+      .trim()
+      .slice(0, 255);
+    const dedupeKey = `${method} ${normalizedPath.toLowerCase()}`;
+    if (seenMethodPath.has(dedupeKey)) continue;
+    seenMethodPath.add(dedupeKey);
+
+    const fields: MappedEndpointField[] = [];
+    const rawHeaders = kv.get("HEADER") ?? kv.get("HEADERS") ?? "";
+    if (rawHeaders) {
+      fields.push(
+        ...parseFieldList(
+          rawHeaders,
+          "HEADER",
+          req.lastVersionLabel,
+          "Extracted from TD specification."
+        )
+      );
+    }
+
+    const rawQuery = kv.get("QUERY PARAM") ?? kv.get("QUERY PARAMS") ?? "";
+    if (rawQuery) {
+      fields.push(
+        ...parseFieldList(
+          rawQuery,
+          "QUERY",
+          req.lastVersionLabel,
+          "Extracted from TD specification."
+        )
+      );
+    } else if (rawQueryString) {
+      for (const pair of rawQueryString.split("&").filter(Boolean)) {
+        const [k, v] = pair.split("=");
+        if (!k) continue;
+        fields.push({
+          location: "QUERY",
+          name: k.trim().slice(0, 120),
+          dataType: "string",
+          isRequired: false,
+          description: "Extracted from endpoint query string.",
+          example: v ? v.trim() : null,
+          versionHistory: null,
+        });
+      }
+    }
+
+    // Parse BODY JSON for both copyable Mock JSON AND typed body fields
+    const rawBody = kv.get("BODY") ?? "";
+    let mockBodyJson: Record<string, unknown> | unknown[] | null = null;
+    if (rawBody) {
+      try {
+        const parsed = JSON.parse(rawBody);
+        if (parsed && typeof parsed === "object") {
+          mockBodyJson = parsed as Record<string, unknown> | unknown[];
+          if (!Array.isArray(parsed)) {
+            for (const [k, v] of Object.entries(parsed)) {
+              fields.push({
+                location: "BODY",
+                name: k.slice(0, 120),
+                dataType: inferJsonValueType(v),
+                isRequired: true,
+                description:
+                  typeof v === "string" || typeof v === "number" || typeof v === "boolean"
+                    ? `Example: ${String(v)}`
+                    : "Extracted from TD JSON body.",
+                example:
+                  typeof v === "string" || typeof v === "number" || typeof v === "boolean"
+                    ? String(v)
+                    : null,
+                versionHistory: req.lastVersionLabel ?? "v1.0",
+              });
+            }
+          }
+        }
+      } catch {
+        // Not strict JSON (e.g. multipart/form-data); fall back to FIELD INPUT below
+      }
+    }
+
+    const bodyFieldNames = new Set(
+      fields.filter((f) => f.location === "BODY").map((f) => f.name.toLowerCase())
+    );
+    const rawFieldInput = kv.get("FIELD INPUT") ?? "";
+    if (rawFieldInput) {
+      for (const f of parseFieldList(
+        rawFieldInput,
+        "BODY",
+        req.lastVersionLabel ?? "v1.0",
+        "Extracted from TD FIELD INPUT."
+      )) {
+        if (!bodyFieldNames.has(f.name.toLowerCase())) {
+          bodyFieldNames.add(f.name.toLowerCase());
+          fields.push(f);
+        }
+      }
+    }
+
+    const descParts = [
+      kv.get("TECHNICAL DESCRIPTION"),
+      kv.get("UI FLOW HIT API"),
+    ].filter((s): s is string => Boolean(s && s.trim()));
+    const noteParts = [
+      req.ssotCode,
+      req.lastVersionLabel ? `(${req.lastVersionLabel})` : null,
+      kv.get("RELATED TABLE") ? `· Tables: ${kv.get("RELATED TABLE")}` : null,
+    ].filter(Boolean);
+
+    endpoints.push({
+      serviceName: (kv.get("SERVICE") || "backend-service").slice(0, 120),
+      method,
+      path: normalizedPath,
+      description: descParts.join(" — ") || req.title,
+      breakingNote: noteParts.join(" "),
+      mockBodyJson,
+      sourceDocumentId: req.lastDocumentId,
+      fields,
+    });
+  }
+
+  const environments: MappedProjectEnvironment[] = [];
+  if (devUrl) {
+    environments.push({
+      kind: "DEVELOPMENT",
+      label: "Development",
+      url: devUrl,
+    });
+  }
+  if (stagingUrl) {
+    environments.push({
+      kind: "STAGING",
+      label: "Staging",
+      url: stagingUrl,
+    });
+  }
+  if (prodUrl) {
+    environments.push({
+      kind: "PRODUCTION",
+      label: "Production",
+      url: prodUrl,
+    });
+  }
+
+  return { endpoints, environments };
+}

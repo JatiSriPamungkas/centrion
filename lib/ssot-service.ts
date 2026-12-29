@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { Prisma } from "@/lib/generated/prisma/client";
 import {
   assignUniqueRequirementMatches,
   buildMasterSsotMarkdown,
@@ -7,6 +8,8 @@ import {
   formatSsotCode,
   normalizeCompareText,
   replayCatalogSnapshot,
+  selectApiSpecsAndEnvsFromTdRequirements,
+  selectBusinessRulesFromFdRequirements,
   type MatchableRequirement,
   type ReplayDocumentRef,
   type ReplayRevisionRef,
@@ -451,7 +454,305 @@ export async function commitDocumentMerge(params: {
     where: { projectId, kind: doc.kind, status: "ACTIVE" },
   });
 
+  if (doc.kind === "FD") {
+    await syncBusinessRulesFromFdCatalog(projectId);
+  } else {
+    await syncApiEndpointsAndEnvsFromTdCatalog(projectId);
+  }
+
   return { ...summary, totalCatalogActive };
+}
+
+export async function syncApiEndpointsAndEnvsFromTdCatalog(
+  projectId: string
+): Promise<{
+  syncedEndpoints: number;
+  removedEndpoints: number;
+  syncedEnvironments: number;
+  preservedManualCount: number;
+}> {
+  const [activeTdReqs, existingEndpoints] = await Promise.all([
+    prisma.ssotRequirement.findMany({
+      where: {
+        projectId,
+        kind: "TD",
+        status: "ACTIVE",
+      },
+      orderBy: [{ sortOrder: "asc" }],
+      select: {
+        ssotCode: true,
+        bucket: true,
+        title: true,
+        content: true,
+        lastSourceRef: true,
+        lastDocumentId: true,
+        sortOrder: true,
+        lastDocument: { select: { versionLabel: true } },
+      },
+    }),
+    prisma.apiEndpoint.findMany({
+      where: { projectId },
+      select: {
+        id: true,
+        method: true,
+        path: true,
+        isManualOverride: true,
+      },
+    }),
+  ]);
+
+  const { endpoints, environments } = selectApiSpecsAndEnvsFromTdRequirements(
+    activeTdReqs.map((r) => ({
+      ssotCode: r.ssotCode,
+      bucket: r.bucket,
+      title: r.title,
+      content: r.content,
+      lastSourceRef: r.lastSourceRef,
+      lastDocumentId: r.lastDocumentId,
+      lastVersionLabel: r.lastDocument?.versionLabel ?? null,
+      sortOrder: r.sortOrder,
+    }))
+  );
+
+  const manualKeys = new Set(
+    existingEndpoints
+      .filter((e) => e.isManualOverride)
+      .map((e) => `${e.method} ${e.path.toLowerCase()}`)
+  );
+  const nextKeys = new Set(
+    endpoints.map((e) => `${e.method} ${e.path.toLowerCase()}`)
+  );
+  const staleAutoIds = existingEndpoints
+    .filter(
+      (e) =>
+        !e.isManualOverride &&
+        !nextKeys.has(`${e.method} ${e.path.toLowerCase()}`)
+    )
+    .map((e) => e.id);
+
+  await prisma.$transaction(
+    async (tx) => {
+      if (staleAutoIds.length > 0) {
+        await tx.apiEndpoint.deleteMany({
+          where: { id: { in: staleAutoIds } },
+        });
+      }
+
+      for (let i = 0; i < endpoints.length; i += 1) {
+        const ep = endpoints[i];
+        const key = `${ep.method} ${ep.path.toLowerCase()}`;
+        if (manualKeys.has(key)) continue;
+
+        const savedEp = await tx.apiEndpoint.upsert({
+          where: {
+            projectId_method_path: {
+              projectId,
+              method: ep.method,
+              path: ep.path,
+            },
+          },
+          update: {
+            serviceName: ep.serviceName,
+            description: ep.description,
+            breakingNote: ep.breakingNote,
+            mockBodyJson:
+              ep.mockBodyJson !== null
+                ? (ep.mockBodyJson as Prisma.InputJsonValue)
+                : Prisma.DbNull,
+            sourceDocumentId: ep.sourceDocumentId,
+            sortOrder: i,
+          },
+          create: {
+            projectId,
+            serviceName: ep.serviceName,
+            method: ep.method,
+            path: ep.path,
+            description: ep.description,
+            breakingNote: ep.breakingNote,
+            mockBodyJson:
+              ep.mockBodyJson !== null
+                ? (ep.mockBodyJson as Prisma.InputJsonValue)
+                : Prisma.DbNull,
+            sourceDocumentId: ep.sourceDocumentId,
+            isManualOverride: false,
+            sortOrder: i,
+          },
+        });
+
+        await tx.apiEndpointField.deleteMany({
+          where: { endpointId: savedEp.id },
+        });
+
+        if (ep.fields.length > 0) {
+          await tx.apiEndpointField.createMany({
+            data: ep.fields.map((f, fIdx) => ({
+              endpointId: savedEp.id,
+              location: f.location,
+              name: f.name,
+              dataType: f.dataType,
+              isRequired: f.isRequired,
+              description: f.description,
+              example: f.example,
+              versionHistory: f.versionHistory,
+              sortOrder: fIdx,
+            })),
+          });
+        }
+      }
+
+      // Sync Development / Staging / Production links from TD HOST DEV / HOST PROD
+      const nextEnvKinds = new Set(environments.map((e) => e.kind));
+      const existingEnvs = await tx.projectEnvironment.findMany({
+        where: { projectId },
+        select: { id: true, kind: true, label: true },
+      });
+      const staleEnvIds = existingEnvs
+        .filter((e) => !nextEnvKinds.has(e.kind))
+        .map((e) => e.id);
+      if (staleEnvIds.length > 0) {
+        await tx.projectEnvironment.deleteMany({
+          where: { id: { in: staleEnvIds } },
+        });
+      }
+      for (let i = 0; i < environments.length; i += 1) {
+        const env = environments[i];
+        await tx.projectEnvironment.upsert({
+          where: {
+            projectId_kind_label: {
+              projectId,
+              kind: env.kind,
+              label: env.label,
+            },
+          },
+          update: {
+            url: env.url,
+            sortOrder: i,
+          },
+          create: {
+            projectId,
+            kind: env.kind,
+            label: env.label,
+            url: env.url,
+            sortOrder: i,
+          },
+        });
+      }
+    },
+    { maxWait: 10_000, timeout: 60_000 }
+  );
+
+  return {
+    syncedEndpoints: endpoints.filter(
+      (e) => !manualKeys.has(`${e.method} ${e.path.toLowerCase()}`)
+    ).length,
+    removedEndpoints: staleAutoIds.length,
+    syncedEnvironments: environments.length,
+    preservedManualCount: manualKeys.size,
+  };
+}
+
+export async function syncBusinessRulesFromFdCatalog(
+  projectId: string
+): Promise<{ syncedCount: number; removedCount: number; preservedManualCount: number }> {
+  const [activeFdReqs, existingRules] = await Promise.all([
+    prisma.ssotRequirement.findMany({
+      where: {
+        projectId,
+        kind: "FD",
+        status: "ACTIVE",
+      },
+      orderBy: [{ sortOrder: "asc" }],
+      select: {
+        ssotCode: true,
+        bucket: true,
+        category: true,
+        title: true,
+        content: true,
+        lastSourceRef: true,
+        lastDocumentId: true,
+        sortOrder: true,
+        lastDocument: { select: { versionLabel: true } },
+      },
+    }),
+    prisma.businessRule.findMany({
+      where: { projectId },
+      select: {
+        id: true,
+        ruleCode: true,
+        isManualOverride: true,
+      },
+    }),
+  ]);
+
+  const mappedRules = selectBusinessRulesFromFdRequirements(
+    activeFdReqs.map((r) => ({
+      ssotCode: r.ssotCode,
+      bucket: r.bucket,
+      category: r.category,
+      title: r.title,
+      content: r.content,
+      lastSourceRef: r.lastSourceRef,
+      lastDocumentId: r.lastDocumentId,
+      lastVersionLabel: r.lastDocument?.versionLabel ?? null,
+      sortOrder: r.sortOrder,
+    }))
+  );
+
+  const manualCodes = new Set(
+    existingRules.filter((r) => r.isManualOverride).map((r) => r.ruleCode)
+  );
+  const nextAutoCodes = new Set(mappedRules.map((r) => r.ruleCode));
+  const staleAutoIds = existingRules
+    .filter((r) => !r.isManualOverride && !nextAutoCodes.has(r.ruleCode))
+    .map((r) => r.id);
+
+  await prisma.$transaction(
+    async (tx) => {
+      if (staleAutoIds.length > 0) {
+        await tx.businessRule.deleteMany({
+          where: { id: { in: staleAutoIds } },
+        });
+      }
+
+      for (let i = 0; i < mappedRules.length; i += 1) {
+        const rule = mappedRules[i];
+        if (manualCodes.has(rule.ruleCode)) continue;
+
+        await tx.businessRule.upsert({
+          where: {
+            projectId_ruleCode: {
+              projectId,
+              ruleCode: rule.ruleCode,
+            },
+          },
+          update: {
+            menu: rule.menu,
+            description: rule.description,
+            message: rule.message,
+            sourceDocumentId: rule.sourceDocumentId,
+            sortOrder: i,
+          },
+          create: {
+            projectId,
+            ruleCode: rule.ruleCode,
+            menu: rule.menu,
+            description: rule.description,
+            message: rule.message,
+            sourceDocumentId: rule.sourceDocumentId,
+            isManualOverride: false,
+            sortOrder: i,
+          },
+        });
+      }
+    },
+    { maxWait: 10_000, timeout: 60_000 }
+  );
+
+  return {
+    syncedCount: mappedRules.filter((r) => !manualCodes.has(r.ruleCode)).length,
+    removedCount: staleAutoIds.length,
+    preservedManualCount: manualCodes.size,
+  };
 }
 
 export async function unmergeDocument(params: {
@@ -481,6 +782,11 @@ export async function unmergeDocument(params: {
   ]);
 
   await rebuildMaterializedRequirements(projectId, doc.kind);
+  if (doc.kind === "FD") {
+    await syncBusinessRulesFromFdCatalog(projectId);
+  } else {
+    await syncApiEndpointsAndEnvsFromTdCatalog(projectId);
+  }
 }
 
 /**

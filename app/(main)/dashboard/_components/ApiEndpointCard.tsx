@@ -116,7 +116,16 @@ export function ApiEndpointCard({
       </CollapsibleTrigger>
 
       <CollapsibleContent className="border-t border-centrion-line bg-[#fdfefe] px-4 py-3.5">
-        <Tabs defaultValue="headers" className="gap-3">
+        <Tabs
+          defaultValue={
+            endpoint.headers.length > 0
+              ? "headers"
+              : endpoint.body.length > 0
+                ? "body"
+                : "query"
+          }
+          className="gap-3"
+        >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <TabsList className="h-[38px] rounded-[8px] bg-[#c2d2e6]/70 p-1">
               <TabsTrigger
@@ -171,39 +180,50 @@ export function ApiEndpointCard({
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {endpoint.headers.map((header) => (
-                    <TableRow key={header.name} className="border-centrion-line">
-                      <TableCell className="font-mono text-[13.5px] font-semibold text-[#1e293b]">
-                        {header.name}
-                      </TableCell>
-                      <TableCell className="font-mono text-[13px] text-[#64748b]">
-                        {header.type}
-                      </TableCell>
-                      <TableCell>
-                        <Badge
-                          variant="outline"
-                          className={cn(
-                            "rounded-[5px] px-2 py-0 text-[11px] font-semibold",
-                            header.required
-                              ? "border-centrion-deep bg-centrion-deep text-white"
-                              : "border-centrion-line bg-[#f1f5f9] text-[#475569]"
-                          )}
-                        >
-                          {header.required ? "Yes" : "No"}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="whitespace-normal">
-                        <p className="text-[13.5px] text-[#334155]">
-                          {header.description}
-                        </p>
-                        {header.example ? (
-                          <code className="mt-1 inline-block max-w-full truncate rounded-[4px] bg-[#eff6ff] px-1.5 py-0.5 font-mono text-[12px] text-centrion-primary">
-                            {header.example}
-                          </code>
-                        ) : null}
+                  {endpoint.headers.length > 0 ? (
+                    endpoint.headers.map((header) => (
+                      <TableRow key={header.name} className="border-centrion-line">
+                        <TableCell className="font-mono text-[13.5px] font-semibold text-[#1e293b]">
+                          {header.name}
+                        </TableCell>
+                        <TableCell className="font-mono text-[13px] text-[#64748b]">
+                          {header.type}
+                        </TableCell>
+                        <TableCell>
+                          <Badge
+                            variant="outline"
+                            className={cn(
+                              "rounded-[5px] px-2 py-0 text-[11px] font-semibold",
+                              header.required
+                                ? "border-centrion-deep bg-centrion-deep text-white"
+                                : "border-centrion-line bg-[#f1f5f9] text-[#475569]"
+                            )}
+                          >
+                            {header.required ? "Yes" : "No"}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="whitespace-normal">
+                          <p className="text-[13.5px] text-[#334155]">
+                            {header.description}
+                          </p>
+                          {header.example ? (
+                            <code className="mt-1 inline-block max-w-full truncate rounded-[4px] bg-[#eff6ff] px-1.5 py-0.5 font-mono text-[12px] text-centrion-primary">
+                              {header.example}
+                            </code>
+                          ) : null}
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  ) : (
+                    <TableRow>
+                      <TableCell
+                        colSpan={4}
+                        className="h-16 text-center text-[12.5px] text-muted-foreground"
+                      >
+                        Belum ada headers tercatat di TD.
                       </TableCell>
                     </TableRow>
-                  ))}
+                  )}
                 </TableBody>
               </Table>
             </div>
@@ -230,39 +250,50 @@ export function ApiEndpointCard({
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {endpoint.queryParams.map((param) => (
-                    <TableRow key={param.name} className="border-centrion-line">
-                      <TableCell className="font-mono text-[13.5px] font-semibold text-[#1e293b]">
-                        {param.name}
-                      </TableCell>
-                      <TableCell className="font-mono text-[13px] text-[#64748b]">
-                        {param.type}
-                      </TableCell>
-                      <TableCell>
-                        <Badge
-                          variant="outline"
-                          className={cn(
-                            "rounded-[5px] px-2 py-0 text-[11px] font-semibold",
-                            param.required
-                              ? "border-centrion-deep bg-centrion-deep text-white"
-                              : "border-centrion-line bg-[#f1f5f9] text-[#475569]"
-                          )}
-                        >
-                          {param.required ? "Yes" : "No"}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="whitespace-normal">
-                        <p className="text-[13.5px] text-[#334155]">
-                          {param.description}
-                        </p>
-                        {param.example ? (
-                          <code className="mt-1 inline-block rounded-[4px] bg-[#eff6ff] px-1.5 py-0.5 font-mono text-[12px] text-centrion-primary">
-                            {param.example}
-                          </code>
-                        ) : null}
+                  {endpoint.queryParams.length > 0 ? (
+                    endpoint.queryParams.map((param) => (
+                      <TableRow key={param.name} className="border-centrion-line">
+                        <TableCell className="font-mono text-[13.5px] font-semibold text-[#1e293b]">
+                          {param.name}
+                        </TableCell>
+                        <TableCell className="font-mono text-[13px] text-[#64748b]">
+                          {param.type}
+                        </TableCell>
+                        <TableCell>
+                          <Badge
+                            variant="outline"
+                            className={cn(
+                              "rounded-[5px] px-2 py-0 text-[11px] font-semibold",
+                              param.required
+                                ? "border-centrion-deep bg-centrion-deep text-white"
+                                : "border-centrion-line bg-[#f1f5f9] text-[#475569]"
+                            )}
+                          >
+                            {param.required ? "Yes" : "No"}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="whitespace-normal">
+                          <p className="text-[13.5px] text-[#334155]">
+                            {param.description}
+                          </p>
+                          {param.example ? (
+                            <code className="mt-1 inline-block rounded-[4px] bg-[#eff6ff] px-1.5 py-0.5 font-mono text-[12px] text-centrion-primary">
+                              {param.example}
+                            </code>
+                          ) : null}
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  ) : (
+                    <TableRow>
+                      <TableCell
+                        colSpan={4}
+                        className="h-16 text-center text-[12.5px] text-muted-foreground"
+                      >
+                        Belum ada query params tercatat di TD.
                       </TableCell>
                     </TableRow>
-                  ))}
+                  )}
                 </TableBody>
               </Table>
             </div>
@@ -289,57 +320,68 @@ export function ApiEndpointCard({
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {endpoint.body.map((field) => (
-                    <TableRow key={field.name} className="border-centrion-line">
-                      <TableCell className="whitespace-normal">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="font-mono text-[13.5px] font-semibold text-[#1e293b]">
-                            {field.name}
-                          </span>
-                          {field.tag === "Breaking" && (
-                            <Badge
-                              variant="outline"
-                              className="rounded-full border-[#fecaca] bg-[#fef2f2] px-2 py-0 text-[10px] font-semibold text-[#b91c1c]"
-                            >
-                              Breaking
-                            </Badge>
-                          )}
-                          {field.tag === "New" && (
-                            <Badge
-                              variant="outline"
-                              className="rounded-full border-[#bfdbfe] bg-[#eff6ff] px-2 py-0 text-[10px] font-semibold text-centrion-primary"
-                            >
-                              New
-                            </Badge>
-                          )}
-                        </div>
-                      </TableCell>
-                      <TableCell className="font-mono text-[13px] text-[#64748b]">
-                        {field.type}
-                      </TableCell>
-                      <TableCell>
-                        <Badge
-                          variant="outline"
-                          className={cn(
-                            "rounded-[5px] px-2 py-0 text-[11px] font-semibold",
-                            field.mandatory
-                              ? "border-centrion-deep bg-centrion-deep text-white"
-                              : "border-centrion-line bg-[#f1f5f9] text-[#475569]"
-                          )}
-                        >
-                          {field.mandatory ? "Yes" : "No"}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="whitespace-normal">
-                        <p className="text-[13.5px] text-[#334155]">
-                          {field.description}
-                        </p>
-                        <p className="mt-0.5 text-[11px] text-[#64748b]">
-                          {field.versionHistory}
-                        </p>
+                  {endpoint.body.length > 0 ? (
+                    endpoint.body.map((field) => (
+                      <TableRow key={field.name} className="border-centrion-line">
+                        <TableCell className="whitespace-normal">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-mono text-[13.5px] font-semibold text-[#1e293b]">
+                              {field.name}
+                            </span>
+                            {field.tag === "Breaking" && (
+                              <Badge
+                                variant="outline"
+                                className="rounded-full border-[#fecaca] bg-[#fef2f2] px-2 py-0 text-[10px] font-semibold text-[#b91c1c]"
+                              >
+                                Breaking
+                              </Badge>
+                            )}
+                            {field.tag === "New" && (
+                              <Badge
+                                variant="outline"
+                                className="rounded-full border-[#bfdbfe] bg-[#eff6ff] px-2 py-0 text-[10px] font-semibold text-centrion-primary"
+                              >
+                                New
+                              </Badge>
+                            )}
+                          </div>
+                        </TableCell>
+                        <TableCell className="font-mono text-[13px] text-[#64748b]">
+                          {field.type}
+                        </TableCell>
+                        <TableCell>
+                          <Badge
+                            variant="outline"
+                            className={cn(
+                              "rounded-[5px] px-2 py-0 text-[11px] font-semibold",
+                              field.mandatory
+                                ? "border-centrion-deep bg-centrion-deep text-white"
+                                : "border-centrion-line bg-[#f1f5f9] text-[#475569]"
+                            )}
+                          >
+                            {field.mandatory ? "Yes" : "No"}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="whitespace-normal">
+                          <p className="text-[13.5px] text-[#334155]">
+                            {field.description}
+                          </p>
+                          <p className="mt-0.5 text-[11px] text-[#64748b]">
+                            {field.versionHistory}
+                          </p>
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  ) : (
+                    <TableRow>
+                      <TableCell
+                        colSpan={4}
+                        className="h-16 text-center text-[12.5px] text-muted-foreground"
+                      >
+                        Belum ada body fields tercatat di TD.
                       </TableCell>
                     </TableRow>
-                  ))}
+                  )}
                 </TableBody>
               </Table>
             </div>

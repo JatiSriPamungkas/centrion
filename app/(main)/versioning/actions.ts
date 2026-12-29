@@ -12,6 +12,8 @@ import { prisma } from "@/lib/prisma";
 import {
   compareSsotVersions,
   getRequirementHistory,
+  syncApiEndpointsAndEnvsFromTdCatalog,
+  syncBusinessRulesFromFdCatalog,
 } from "@/lib/ssot-service";
 import { getOrComputeDocumentComparison } from "@/lib/version-compare";
 import type { ComputedDiffRow, DiffSummaryCounts } from "@/lib/version-diff";
@@ -145,7 +147,7 @@ export async function setRequirementStatusAction(input: {
   try {
     const existing = await prisma.ssotRequirement.findUnique({
       where: { id: input.requirementId },
-      select: { id: true, projectId: true },
+      select: { id: true, projectId: true, kind: true },
     });
     if (!existing) {
       return { ok: false, error: "Requirement tidak ditemukan." };
@@ -162,8 +164,15 @@ export async function setRequirementStatusAction(input: {
       data: { status: input.status },
     });
 
+    if (existing.kind === "FD") {
+      await syncBusinessRulesFromFdCatalog(existing.projectId);
+    } else {
+      await syncApiEndpointsAndEnvsFromTdCatalog(existing.projectId);
+    }
+
     revalidatePath("/versioning/fd");
     revalidatePath("/versioning/td");
+    revalidatePath("/dashboard");
     return { ok: true, requirementId: existing.id, status: input.status };
   } catch (error) {
     return {

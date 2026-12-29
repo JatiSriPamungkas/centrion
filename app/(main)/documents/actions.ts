@@ -8,6 +8,8 @@ import {
   commitDocumentMerge,
   previewDocumentMerge,
   rebuildMaterializedRequirements,
+  syncApiEndpointsAndEnvsFromTdCatalog,
+  syncBusinessRulesFromFdCatalog,
   unmergeDocument,
   type MergePreviewResult,
 } from "@/lib/ssot-service";
@@ -183,6 +185,14 @@ export async function updateDocumentMetadataAction(input: {
         ],
       },
     });
+
+    if (updated._count.ssotRevisions > 0) {
+      if (existing.kind === "FD") {
+        await syncBusinessRulesFromFdCatalog(existing.projectId);
+      } else {
+        await syncApiEndpointsAndEnvsFromTdCatalog(existing.projectId);
+      }
+    }
 
     revalidateDocumentViews();
     return { ok: true, document: mapDocumentRowToItem(updated) };
@@ -398,6 +408,11 @@ export async function deleteDocumentAction(input: {
     });
 
     await rebuildMaterializedRequirements(existing.projectId, existing.kind);
+    if (existing.kind === "FD") {
+      await syncBusinessRulesFromFdCatalog(existing.projectId);
+    } else {
+      await syncApiEndpointsAndEnvsFromTdCatalog(existing.projectId);
+    }
 
     revalidateDocumentViews();
     return { ok: true, deletedId: existing.id };
