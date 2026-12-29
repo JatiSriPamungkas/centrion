@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { getActiveProjectContext, getCurrentSessionUser } from "@/lib/auth";
-import { mapDocumentRowToItem } from "@/lib/document-helpers";
+import { isUuid, mapDocumentRowToItem } from "@/lib/document-helpers";
 import {
   convertPdfToMarkdown,
   hasPdfMagicHeader,
@@ -187,6 +187,34 @@ export async function POST(request: Request) {
           ? "INCREMENTAL"
           : "BASELINE";
 
+    const hasParentParam = formData.has("previousDocumentId");
+    const rawParentId = formData.get("previousDocumentId");
+    let resolvedParentId: string | null = latestDoc?.id ?? null;
+    if (hasParentParam) {
+      const normalizedParent =
+        typeof rawParentId === "string" ? rawParentId.trim() : "";
+      if (!normalizedParent || normalizedParent === "none") {
+        resolvedParentId = null;
+      } else if (!isUuid(normalizedParent)) {
+        return NextResponse.json(
+          { error: "Parent version tidak valid." },
+          { status: 400 }
+        );
+      } else {
+        const parentDoc = await prisma.document.findFirst({
+          where: { id: normalizedParent, projectId, kind: docType },
+          select: { id: true },
+        });
+        if (!parentDoc) {
+          return NextResponse.json(
+            { error: "Parent version tidak ditemukan untuk tipe dokumen ini." },
+            { status: 400 }
+          );
+        }
+        resolvedParentId = parentDoc.id;
+      }
+    }
+
     const created = await prisma.document.create({
       data: {
         projectId,
@@ -203,7 +231,7 @@ export async function POST(request: Request) {
         status: "DRAFT",
         revisionMode,
         conversionStatus: "SUCCEEDED",
-        previousDocumentId: latestDoc?.id ?? null,
+        previousDocumentId: resolvedParentId,
         uploadedById: user.id,
       },
     });

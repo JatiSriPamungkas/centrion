@@ -160,6 +160,7 @@ export function DocumentsWorkspace({
     title: string;
     versionLabel: string;
     kind: DocumentKind;
+    previousDocumentId: string | null;
   }): Promise<string | null> {
     if (!capabilities.canEditDocument) {
       return "Anda tidak memiliki izin untuk mengedit metadata dokumen.";
@@ -691,6 +692,7 @@ export function DocumentsWorkspace({
           key={`edit-${selectedDoc?.id ?? "none"}-${editMetaOpen ? "open" : "closed"}`}
           open={editMetaOpen}
           document={selectedDoc}
+          documents={documents}
           onOpenChange={setEditMetaOpen}
           onSave={handleSaveMetadata}
         />

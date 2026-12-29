@@ -14,7 +14,6 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import type {
   DocumentKind,
-  SsotBucket,
   SsotRequirementItem,
   SsotRevisionHistoryItem,
 } from "@/types/centrion";
@@ -236,9 +235,6 @@ export function LivingCatalogPanel({
 }: LivingCatalogPanelProps) {
   const [requirements, setRequirements] =
     React.useState<SsotRequirementItem[]>(initialRequirements);
-  const [bucketFilter, setBucketFilter] = React.useState<"ALL" | SsotBucket>(
-    "ALL"
-  );
   const [query, setQuery] = React.useState("");
   const [visibleLimit, setVisibleLimit] = React.useState(100);
   const [detailOpen, setDetailOpen] = React.useState(false);
@@ -259,7 +255,6 @@ export function LivingCatalogPanel({
   const filtered = React.useMemo(() => {
     const q = query.trim().toLowerCase();
     return requirements.filter((req) => {
-      if (bucketFilter !== "ALL" && req.bucket !== bucketFilter) return false;
       if (!q) return true;
       return (
         req.ssotCode.toLowerCase().includes(q) ||
@@ -269,7 +264,7 @@ export function LivingCatalogPanel({
         req.content.toLowerCase().includes(q)
       );
     });
-  }, [requirements, bucketFilter, query]);
+  }, [requirements, query]);
 
   const visibleRows = React.useMemo(
     () => filtered.slice(0, visibleLimit),
@@ -432,24 +427,6 @@ export function LivingCatalogPanel({
               className="h-9 rounded-[8px] border-centrion-line bg-[#fcfdff] pl-9 text-[13.5px]"
             />
           </div>
-
-          <div className="inline-flex w-fit items-center rounded-[8px] border border-centrion-line bg-[#f1f5f9] p-0.5">
-            {(["ALL", "SUMMARY", "DETAIL", "GENERAL"] as const).map((b) => (
-              <button
-                key={b}
-                type="button"
-                onClick={() => setBucketFilter(b)}
-                className={cn(
-                  "rounded-[6px] px-2.5 py-1 text-[12px] font-semibold transition-colors",
-                  bucketFilter === b
-                    ? "bg-centrion-primary text-white"
-                    : "text-[#475569] hover:text-centrion-primary"
-                )}
-              >
-                {b === "ALL" ? "All" : b[0] + b.slice(1).toLowerCase()}
-              </button>
-            ))}
-          </div>
         </div>
       </Card>
 
@@ -501,14 +478,9 @@ export function LivingCatalogPanel({
                 </TableCell>
                 <TableCell className="whitespace-normal px-4 py-4 align-middle">
                   {renderSourceRef(req.lastSourceRef)}
-                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                    <span className="text-[11.5px] text-muted-foreground">
-                      {req.lastVersionLabel ?? "—"}
-                    </span>
-                    <span className="rounded-[4px] bg-[#eff6ff] px-1.5 py-0.5 text-[10px] font-semibold text-centrion-primary">
-                      {req.bucket}
-                    </span>
-                  </div>
+                  <p className="mt-1.5 text-[11.5px] text-muted-foreground">
+                    {req.lastVersionLabel ?? "—"}
+                  </p>
                 </TableCell>
                 <TableCell className="whitespace-normal px-4 py-4 align-middle">
                   <p className="font-heading text-[14px] font-bold text-[#1e293b]">

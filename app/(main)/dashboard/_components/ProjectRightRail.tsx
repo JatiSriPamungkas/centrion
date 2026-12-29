@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import { ExternalLink } from "lucide-react";
+import { ExternalLink, GitBranch } from "lucide-react";
 import type { MiniVersionGroup, ProjectInfo } from "@/types/centrion";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
@@ -117,32 +117,41 @@ export function ProjectRightRail({
                         aria-hidden="true"
                         className="absolute top-3 -left-[22px] size-3 rounded-full border-[2px] border-centrion-amber bg-white"
                       />
-                      <div
-                        className={
-                          row.length > 1
-                            ? "grid grid-cols-2 gap-2"
-                            : "grid grid-cols-1"
-                        }
-                      >
-                        {row.map((node) => (
-                          <Link
-                            key={node.id}
-                            href={node.href}
-                            className="group flex flex-col justify-between rounded-[7px] border border-centrion-sky bg-[#eff6ff] p-2 transition-colors hover:border-centrion-primary hover:bg-[#e0eefe]"
-                          >
-                            <div>
-                              <p className="truncate font-heading text-[11.5px] font-bold text-centrion-primary">
-                                {node.title}
+                      <div className="space-y-1.5">
+                        {row.length > 1 ? (
+                          <p className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-centrion-primary/80">
+                            <GitBranch className="size-3 text-centrion-amber" />
+                            <span>{row.length} parallel</span>
+                          </p>
+                        ) : null}
+                        <div
+                          className={
+                            row.length > 1
+                              ? "grid grid-cols-2 gap-2"
+                              : "grid grid-cols-1"
+                          }
+                        >
+                          {row.map((node) => (
+                            <Link
+                              key={node.id}
+                              href={node.href}
+                              title={`${node.title} — ${node.description}`}
+                              className="group flex flex-col justify-between rounded-[7px] border border-centrion-sky bg-[#eff6ff] p-2 transition-colors hover:border-centrion-primary hover:bg-[#e0eefe]"
+                            >
+                              <div>
+                                <p className="truncate font-heading text-[11.5px] font-bold text-centrion-primary">
+                                  {node.title}
+                                </p>
+                                <p className="mt-0.5 line-clamp-2 text-[10.5px] leading-snug text-[#334155]">
+                                  {node.description}
+                                </p>
+                              </div>
+                              <p className="mt-1.5 text-right text-[9.5px] font-medium text-centrion-primary/80">
+                                {node.date}
                               </p>
-                              <p className="mt-0.5 line-clamp-2 text-[10.5px] leading-snug text-[#334155]">
-                                {node.description}
-                              </p>
-                            </div>
-                            <p className="mt-1.5 text-right text-[9.5px] font-medium text-centrion-primary/80">
-                              {node.date}
-                            </p>
-                          </Link>
-                        ))}
+                            </Link>
+                          ))}
+                        </div>
                       </div>
                     </div>
                   ))}

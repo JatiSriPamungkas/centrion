@@ -819,12 +819,6 @@ export function diffCatalogSnapshots(
     const title = tgt?.title ?? src?.title ?? "";
     const srcRef = src?.sourceRef ? ` [${src.sourceRef}]` : "";
     const tgtRef = tgt?.sourceRef ? ` [${tgt.sourceRef}]` : "";
-    const bucketLabel =
-      bucket === "SUMMARY"
-        ? "Summary"
-        : bucket === "DETAIL"
-          ? "Detail"
-          : "General";
     const categoryText = tgt?.category ?? src?.category ?? "SSOT";
 
     rowsWithOrder.push({
@@ -832,7 +826,7 @@ export function diffCatalogSnapshots(
       item: {
         row: {
           id: reqId,
-          category: `${bucketLabel} · ${categoryText}`,
+          category: categoryText,
           field: title ? `${code} — ${title}` : code,
           emptyLabel,
           values: {
@@ -898,21 +892,12 @@ export function buildMasterSsotMarkdown(
     "",
   ];
 
-  const bucketGroups: { bucket: SsotBucket; heading: string }[] = [
-    { bucket: "SUMMARY", heading: "## Summary Functional Requirements" },
-    { bucket: "DETAIL", heading: "## Detail Functional Requirements" },
-    { bucket: "GENERAL", heading: "## General Specifications" },
-  ];
-
-  for (const group of bucketGroups) {
-    const items = requirements.filter((r) => r.bucket === group.bucket);
-    if (items.length === 0) continue;
-
-    lines.push(group.heading, "");
+  if (requirements.length > 0) {
+    lines.push("## Living Requirements", "");
     lines.push("| SSOT ID | Source Ref | Category | Title | Content | Status |");
     lines.push("| --- | --- | --- | --- | --- | --- |");
 
-    for (const item of items) {
+    for (const item of requirements) {
       const safe = (v: string) =>
         v.replace(/\r?\n/g, "<br>").replace(/\|/g, "\\|").trim();
       const sourceText = item.lastVersionLabel

@@ -139,6 +139,7 @@ export interface DocumentItem {
   versionLabel: string;
   status: DocumentStatus;
   revisionMode: DocumentRevisionMode;
+  previousDocumentId: string | null;
   mergedCount: number;
   sourcePdf: string;
   dateLabel: string;

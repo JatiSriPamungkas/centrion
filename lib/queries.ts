@@ -1,5 +1,8 @@
 import { getActiveProjectContext, requireSessionUser } from "@/lib/auth";
-import { mapDocumentRowToItem } from "@/lib/document-helpers";
+import {
+  buildVersionTimelineRows,
+  mapDocumentRowToItem,
+} from "@/lib/document-helpers";
 import { prisma } from "@/lib/prisma";
 import { ROLE_DISPLAY_LABELS, type ProjectCapabilities } from "@/lib/rbac";
 import type { DiffScope } from "@/lib/markdown-diff";
@@ -80,42 +83,72 @@ export async function getDashboardData(): Promise<DashboardData> {
   const { project: activeProject, capabilities } =
     await getAuthorizedProjectContext();
 
-  const [environments, currentSummary, rules, endpoints, docs] =
-    await Promise.all([
-      prisma.projectEnvironment.findMany({
-        where: { projectId: activeProject.id },
-        orderBy: { sortOrder: "asc" },
-      }),
-      prisma.projectSummary.findFirst({
-        where: { projectId: activeProject.id, isCurrent: true },
-        orderBy: { createdAt: "desc" },
-      }),
-      prisma.businessRule.findMany({
-        where: { projectId: activeProject.id },
-        orderBy: { sortOrder: "asc" },
-      }),
-      prisma.apiEndpoint.findMany({
-        where: { projectId: activeProject.id },
-        orderBy: { sortOrder: "asc" },
-        include: {
-          fields: {
-            orderBy: { sortOrder: "asc" },
-          },
+  const [
+    environments,
+    currentSummary,
+    rules,
+    endpoints,
+    docs,
+    latestRequirement,
+  ] = await Promise.all([
+    prisma.projectEnvironment.findMany({
+      where: { projectId: activeProject.id },
+      orderBy: { sortOrder: "asc" },
+    }),
+    prisma.projectSummary.findFirst({
+      where: { projectId: activeProject.id, isCurrent: true },
+      orderBy: { createdAt: "desc" },
+    }),
+    prisma.businessRule.findMany({
+      where: { projectId: activeProject.id },
+      orderBy: { sortOrder: "asc" },
+    }),
+    prisma.apiEndpoint.findMany({
+      where: { projectId: activeProject.id },
+      orderBy: { sortOrder: "asc" },
+      include: {
+        fields: {
+          orderBy: { sortOrder: "asc" },
         },
-      }),
-      prisma.document.findMany({
-        where: { projectId: activeProject.id },
-        orderBy: [{ kind: "asc" }, { timelineOrder: "asc" }],
-        select: {
-          id: true,
-          kind: true,
-          title: true,
-          versionLabel: true,
-          effectiveDate: true,
-          createdAt: true,
-        },
-      }),
-    ]);
+      },
+    }),
+    prisma.document.findMany({
+      where: { projectId: activeProject.id },
+      orderBy: [
+        { kind: "asc" },
+        { timelineOrder: "asc" },
+        { createdAt: "asc" },
+      ],
+      select: {
+        id: true,
+        kind: true,
+        title: true,
+        versionLabel: true,
+        previousDocumentId: true,
+        effectiveDate: true,
+        createdAt: true,
+        updatedAt: true,
+      },
+    }),
+    prisma.ssotRequirement.findFirst({
+      where: { projectId: activeProject.id },
+      orderBy: { updatedAt: "desc" },
+      select: { updatedAt: true },
+    }),
+  ]);
+
+  const activityTimestamps: Date[] = [
+    activeProject.updatedAt,
+    ...(currentSummary ? [currentSummary.createdAt] : []),
+    ...environments.map((e) => e.updatedAt),
+    ...rules.map((r) => r.updatedAt),
+    ...endpoints.map((ep) => ep.updatedAt),
+    ...docs.map((d) => d.updatedAt),
+    ...(latestRequirement ? [latestRequirement.updatedAt] : []),
+  ];
+  const lastUpdatedAt = activityTimestamps.reduce((latest, current) =>
+    current.getTime() > latest.getTime() ? current : latest
+  );
 
   const summaryParagraphs = currentSummary
     ? currentSummary.contentMd
@@ -128,7 +161,7 @@ export async function getDashboardData(): Promise<DashboardData> {
     id: activeProject.slug,
     code: activeProject.code,
     name: activeProject.name,
-    updatedAgo: formatRelativeTime(activeProject.updatedAt),
+    updatedAgo: formatRelativeTime(lastUpdatedAt),
     summaryParagraphs,
     environments: environments.map((env) => ({
       id: env.id,
@@ -212,20 +245,19 @@ export async function getDashboardData(): Promise<DashboardData> {
     href: string
   ): MiniVersionGroup => {
     const kindDocs = docs.filter((d) => d.kind === kind);
-    const nodes = kindDocs.map((d) => ({
-      id: d.id,
-      title: d.title,
-      description: `${kind} ${d.versionLabel}`,
-      date: formatDateEn(d.effectiveDate ?? d.createdAt),
-      href,
-    }));
-
-    const rows =
-      nodes.length <= 2
-        ? nodes.length > 0
-          ? [nodes]
-          : []
-        : [nodes.slice(0, 2), ...nodes.slice(2).map((n) => [n])];
+    const rows = buildVersionTimelineRows(
+      kindDocs.map((d) => ({
+        id: d.id,
+        previousDocumentId: d.previousDocumentId,
+        node: {
+          id: d.id,
+          title: d.title,
+          description: `${kind} ${d.versionLabel}`,
+          date: formatDateEn(d.effectiveDate ?? d.createdAt),
+          href,
+        },
+      }))
+    );
 
     return {
       id: kind.toLowerCase(),

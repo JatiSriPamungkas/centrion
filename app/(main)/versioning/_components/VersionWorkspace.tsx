@@ -10,7 +10,6 @@ import type { ComputedDiffRow, DiffSummaryCounts } from "@/lib/version-diff";
 import { cn } from "@/lib/utils";
 import type {
   DiffStatus,
-  SsotBucket,
   SsotRequirementItem,
   VersionDataset,
 } from "@/types/centrion";
@@ -19,10 +18,7 @@ import { PageHeader } from "../../_components/PageHeader";
 import { compareDocumentVersionsAction } from "../actions";
 import { LivingCatalogPanel } from "./LivingCatalogPanel";
 import { VersionDiffTable } from "./VersionDiffTable";
-import {
-  VersionDiffToolbar,
-  type CompareShortcut,
-} from "./VersionDiffToolbar";
+import { VersionDiffToolbar } from "./VersionDiffToolbar";
 import { VersionFlowTimeline } from "./VersionFlowTimeline";
 
 interface VersionWorkspaceProps {
@@ -45,7 +41,6 @@ export function VersionWorkspace({
   initialCounts,
   initialScope,
   compareMode: initialCompareMode,
-  baselineDocId,
   unmergedReadyCount,
   catalogRequirements,
   masterMarkdown,
@@ -61,12 +56,7 @@ export function VersionWorkspace({
   const [compareMode, setCompareMode] = React.useState<"ssot" | "markdown">(
     initialCompareMode
   );
-  const [activeShortcut, setActiveShortcut] =
-    React.useState<CompareShortcut>("latest");
   const [statusFilter, setStatusFilter] = React.useState<"ALL" | DiffStatus>(
-    "ALL"
-  );
-  const [bucketFilter, setBucketFilter] = React.useState<"ALL" | SsotBucket>(
     "ALL"
   );
   const [diffItems, setDiffItems] =
@@ -87,14 +77,12 @@ export function VersionWorkspace({
     nextSourceId: string;
     nextTargetId: string;
     nextScope?: DiffScope;
-    nextBucket?: "ALL" | SsotBucket;
     forceRefresh?: boolean;
   }) {
     const {
       nextSourceId,
       nextTargetId,
       nextScope = scope,
-      nextBucket = bucketFilter,
       forceRefresh = false,
     } = params;
     if (!nextSourceId || !nextTargetId) return;
@@ -105,7 +93,6 @@ export function VersionWorkspace({
         sourceDocId: nextSourceId,
         targetDocId: nextTargetId,
         scope: nextScope,
-        bucketFilter: nextBucket,
         forceRefresh,
       });
       if (!res.ok) {
@@ -127,24 +114,6 @@ export function VersionWorkspace({
       toast.error("Gagal membandingkan versi dokumen.");
     } finally {
       setIsComparing(false);
-    }
-  }
-
-  function handleShortcutChange(shortcut: CompareShortcut) {
-    setActiveShortcut(shortcut);
-    if (dataset.versions.length < 2) return;
-    if (shortcut === "latest") {
-      const s = dataset.versions[dataset.versions.length - 2].id;
-      const t = dataset.versions[dataset.versions.length - 1].id;
-      setSourceId(s);
-      setTargetId(t);
-      void runComparison({ nextSourceId: s, nextTargetId: t });
-    } else if (shortcut === "baseline") {
-      const s = baselineDocId || dataset.versions[0].id;
-      const t = dataset.versions[dataset.versions.length - 1].id;
-      setSourceId(s);
-      setTargetId(t);
-      void runComparison({ nextSourceId: s, nextTargetId: t });
     }
   }
 
@@ -174,7 +143,6 @@ export function VersionWorkspace({
         `Diurutkan otomatis dari versi lama ke baru: ${dataset.sourceLabelPrefix} ${srcLabel} → ${dataset.sourceLabelPrefix} ${tgtLabel}.`
       );
     }
-    setActiveShortcut("custom");
     setSourceId(source);
     setTargetId(target);
     void runComparison({ nextSourceId: source, nextTargetId: target });
@@ -195,15 +163,6 @@ export function VersionWorkspace({
       nextSourceId: sourceId,
       nextTargetId: targetId,
       nextScope,
-    });
-  }
-
-  function handleBucketFilterChange(nextBucket: "ALL" | SsotBucket) {
-    setBucketFilter(nextBucket);
-    void runComparison({
-      nextSourceId: sourceId,
-      nextTargetId: targetId,
-      nextBucket,
     });
   }
 
@@ -344,9 +303,7 @@ export function VersionWorkspace({
             targetId={targetVersion.id}
             scope={scope}
             compareMode={compareMode}
-            activeShortcut={activeShortcut}
             statusFilter={statusFilter}
-            bucketFilter={bucketFilter}
             counts={counts}
             showAllLines={showAllLines}
             searchQuery={searchQuery}
@@ -354,17 +311,14 @@ export function VersionWorkspace({
             onSourceChange={handleSourceChange}
             onTargetChange={handleTargetChange}
             onScopeChange={handleScopeChange}
-            onShortcutChange={handleShortcutChange}
             onStatusFilterChange={setStatusFilter}
-            onBucketFilterChange={handleBucketFilterChange}
-            onToggleAllLines={() => setShowAllLines((prev) => !prev)}
+            onShowAllLinesChange={setShowAllLines}
             onSearchChange={setSearchQuery}
             onRecalculate={() =>
               void runComparison({
                 nextSourceId: sourceId,
                 nextTargetId: targetId,
                 nextScope: scope,
-                nextBucket: bucketFilter,
                 forceRefresh: true,
               })
             }
@@ -386,8 +340,7 @@ export function VersionWorkspace({
                 hasFilter={
                   Boolean(searchQuery.trim()) ||
                   !showAllLines ||
-                  statusFilter !== "ALL" ||
-                  bucketFilter !== "ALL"
+                  statusFilter !== "ALL"
                 }
               />
               {remainingCount > 0 ? (

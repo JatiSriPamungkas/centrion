@@ -122,6 +122,7 @@ export async function updateDocumentMetadataAction(input: {
   title: string;
   versionLabel: string;
   kind: DocumentKind;
+  previousDocumentId?: string | null;
 }): Promise<DocumentMutationResult> {
   const user = await requireSessionUser();
 
@@ -148,13 +149,65 @@ export async function updateDocumentMetadataAction(input: {
   try {
     const existing = await prisma.document.findUnique({
       where: { id: input.id },
-      select: { id: true, projectId: true, kind: true, timelineOrder: true },
+      select: {
+        id: true,
+        projectId: true,
+        kind: true,
+        timelineOrder: true,
+        previousDocumentId: true,
+      },
     });
     if (!existing) {
       return { ok: false, error: "Dokumen tidak ditemukan." };
     }
 
     await requireProjectMembership(user, existing.projectId, "document:edit");
+
+    let nextParentId: string | null = existing.previousDocumentId;
+    if (input.previousDocumentId !== undefined) {
+      if (input.previousDocumentId === null || input.previousDocumentId === "") {
+        nextParentId = null;
+      } else if (!isUuid(input.previousDocumentId)) {
+        return { ok: false, error: "Parent version tidak valid." };
+      } else if (input.previousDocumentId === existing.id) {
+        return {
+          ok: false,
+          error: "Dokumen tidak boleh menjadi parent dari dirinya sendiri.",
+        };
+      } else {
+        const sameKindDocs = await prisma.document.findMany({
+          where: { projectId: existing.projectId, kind },
+          select: { id: true, previousDocumentId: true },
+        });
+        const parentMap = new Map(
+          sameKindDocs.map((d) => [d.id, d.previousDocumentId])
+        );
+        if (!parentMap.has(input.previousDocumentId)) {
+          return {
+            ok: false,
+            error: "Parent version tidak ditemukan untuk tipe dokumen ini.",
+          };
+        }
+        // Prevent cycles: walk ancestors of chosen parent
+        const seen = new Set<string>();
+        let cursor: string | null = input.previousDocumentId;
+        while (cursor) {
+          if (cursor === existing.id) {
+            return {
+              ok: false,
+              error:
+                "Tidak bisa memilih turunan dokumen ini sebagai parent (akan membentuk siklus).",
+            };
+          }
+          if (seen.has(cursor)) break;
+          seen.add(cursor);
+          cursor = parentMap.get(cursor) ?? null;
+        }
+        nextParentId = input.previousDocumentId;
+      }
+    } else if (existing.kind !== kind) {
+      nextParentId = null;
+    }
 
     let timelineOrder = existing.timelineOrder;
     if (existing.kind !== kind) {
@@ -173,6 +226,7 @@ export async function updateDocumentMetadataAction(input: {
         versionLabel,
         kind,
         timelineOrder,
+        previousDocumentId: nextParentId,
       },
       include: { _count: { select: { ssotRevisions: true } } },
     });

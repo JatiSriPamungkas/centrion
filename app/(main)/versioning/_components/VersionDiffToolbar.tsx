@@ -1,10 +1,10 @@
 "use client";
 
-import { ArrowRight, Eye, EyeOff, RefreshCw, Search } from "lucide-react";
+import { ArrowRight, RefreshCw, Search } from "lucide-react";
 import type { DiffScope } from "@/lib/markdown-diff";
 import type { DiffSummaryCounts } from "@/lib/version-diff";
 import { cn } from "@/lib/utils";
-import type { DiffStatus, SsotBucket, VersionNode } from "@/types/centrion";
+import type { DiffStatus, VersionNode } from "@/types/centrion";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -16,8 +16,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
-export type CompareShortcut = "latest" | "baseline" | "custom";
-
 interface VersionDiffToolbarProps {
   prefix: string;
   versions: VersionNode[];
@@ -25,9 +23,7 @@ interface VersionDiffToolbarProps {
   targetId: string;
   scope: DiffScope;
   compareMode: "ssot" | "markdown";
-  activeShortcut: CompareShortcut;
   statusFilter: "ALL" | DiffStatus;
-  bucketFilter: "ALL" | SsotBucket;
   counts: DiffSummaryCounts;
   showAllLines: boolean;
   searchQuery: string;
@@ -35,10 +31,8 @@ interface VersionDiffToolbarProps {
   onSourceChange: (id: string) => void;
   onTargetChange: (id: string) => void;
   onScopeChange: (scope: DiffScope) => void;
-  onShortcutChange: (shortcut: CompareShortcut) => void;
   onStatusFilterChange: (status: "ALL" | DiffStatus) => void;
-  onBucketFilterChange: (bucket: "ALL" | SsotBucket) => void;
-  onToggleAllLines: () => void;
+  onShowAllLinesChange: (showAll: boolean) => void;
   onSearchChange: (value: string) => void;
   onRecalculate: () => void;
 }
@@ -50,9 +44,7 @@ export function VersionDiffToolbar({
   targetId,
   scope,
   compareMode,
-  activeShortcut,
   statusFilter,
-  bucketFilter,
   counts,
   showAllLines,
   searchQuery,
@@ -60,10 +52,8 @@ export function VersionDiffToolbar({
   onSourceChange,
   onTargetChange,
   onScopeChange,
-  onShortcutChange,
   onStatusFilterChange,
-  onBucketFilterChange,
-  onToggleAllLines,
+  onShowAllLinesChange,
   onSearchChange,
   onRecalculate,
 }: VersionDiffToolbarProps) {
@@ -72,33 +62,30 @@ export function VersionDiffToolbar({
 
   return (
     <Card className="flex flex-col gap-3 rounded-[10px] border border-centrion-line bg-white px-4 py-3 shadow-none">
-      {/* Row 1: Shortcut pills + mode badge + clickable status counters */}
+      {/* Row 1: All Lines / Changes Only toggle + clickable status counters */}
       <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex items-center rounded-[8px] border border-centrion-line bg-[#f1f5f9] p-0.5">
-            {(
-              [
-                ["latest", "Latest Change"],
-                ["baseline", "Since Baseline"],
-                ["custom", "Custom Pair"],
-              ] as const
-            ).map(([key, label]) => (
-              <button
-                key={key}
-                type="button"
-                disabled={isComparing || versions.length < 2}
-                onClick={() => onShortcutChange(key)}
-                className={cn(
-                  "rounded-[6px] px-2.5 py-1 text-[12px] font-semibold transition-colors",
-                  activeShortcut === key
-                    ? "bg-centrion-primary text-white"
-                    : "text-[#475569] hover:text-centrion-primary"
-                )}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+        <div className="inline-flex w-fit items-center rounded-[8px] border border-centrion-line bg-[#f1f5f9] p-0.5">
+          {(
+            [
+              [true, "All Lines"],
+              [false, "Changes Only"],
+            ] as const
+          ).map(([val, label]) => (
+            <button
+              key={label}
+              type="button"
+              disabled={isComparing}
+              onClick={() => onShowAllLinesChange(val)}
+              className={cn(
+                "rounded-[6px] px-3 py-1 text-[12px] font-semibold transition-colors",
+                showAllLines === val
+                  ? "bg-centrion-primary text-white"
+                  : "text-[#475569] hover:text-centrion-primary"
+              )}
+            >
+              {label}
+            </button>
+          ))}
         </div>
 
         {/* Clickable status filter counters */}
@@ -199,111 +186,65 @@ export function VersionDiffToolbar({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={onToggleAllLines}
-            className="h-9 gap-1.5 rounded-[8px] border-centrion-line bg-white px-3 text-[12.5px] font-semibold text-[#334155] hover:bg-[#f8f9ff]"
-          >
-            {showAllLines ? (
-              <>
-                <Eye className="size-3.5" />
-                <span>Show All Lines</span>
-              </>
-            ) : (
-              <>
-                <EyeOff className="size-3.5" />
-                <span>Changes Only</span>
-              </>
-            )}
-          </Button>
-
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={isComparing || sourceId === targetId}
-            onClick={onRecalculate}
-            className="h-9 gap-1.5 rounded-[8px] border-centrion-sky/70 bg-white px-3 text-[12.5px] font-semibold text-centrion-primary hover:bg-[#eff6ff]"
-          >
-            <RefreshCw
-              className={cn("size-3.5", isComparing && "animate-spin")}
+        <div className="flex flex-1 flex-wrap items-center justify-end gap-2">
+          <div className="relative w-full sm:max-w-[340px]">
+            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-400" />
+            <Input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => onSearchChange(e.target.value)}
+              placeholder="Filter REQ-xxxx, source ref, section, atau isi..."
+              className="h-9 rounded-[8px] border-centrion-line bg-[#fcfdff] pl-9 text-[13.5px] placeholder:text-slate-400 focus-visible:border-centrion-primary focus-visible:ring-centrion-primary/20"
             />
-            <span>{isComparing ? "Comparing..." : "Recalculate"}</span>
-          </Button>
-        </div>
-      </div>
+          </div>
 
-      {/* Row 3: Search + bucket/scope toggle */}
-      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-        <div className="relative w-full max-w-md">
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-400" />
-          <Input
-            type="search"
-            value={searchQuery}
-            onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Filter REQ-xxxx, source ref, section, atau isi..."
-            className="h-9 rounded-[8px] border-centrion-line bg-[#fcfdff] pl-9 text-[13.5px] placeholder:text-slate-400 focus-visible:border-centrion-primary focus-visible:ring-centrion-primary/20"
-          />
-        </div>
+          {compareMode !== "ssot" ? (
+            <>
+              <div className="inline-flex w-fit items-center rounded-[8px] border border-centrion-line bg-[#f1f5f9] p-0.5">
+                <button
+                  type="button"
+                  disabled={isComparing}
+                  onClick={() => onScopeChange("business_requirement")}
+                  className={cn(
+                    "rounded-[6px] px-3 py-1.5 text-[12px] font-semibold transition-colors",
+                    scope === "business_requirement"
+                      ? "bg-centrion-primary text-white"
+                      : "text-[#475569] hover:text-centrion-primary"
+                  )}
+                >
+                  Business Req
+                </button>
+                <button
+                  type="button"
+                  disabled={isComparing}
+                  onClick={() => onScopeChange("all")}
+                  className={cn(
+                    "rounded-[6px] px-3 py-1.5 text-[12px] font-semibold transition-colors",
+                    scope === "all"
+                      ? "bg-centrion-primary text-white"
+                      : "text-[#475569] hover:text-centrion-primary"
+                  )}
+                >
+                  All Sections
+                </button>
+              </div>
 
-        {compareMode === "ssot" ? (
-          <div className="inline-flex w-fit items-center rounded-[8px] border border-centrion-line bg-[#f1f5f9] p-0.5">
-            {(
-              [
-                ["ALL", "Both"],
-                ["SUMMARY", "Summary"],
-                ["DETAIL", "Detail"],
-              ] as const
-            ).map(([val, label]) => (
-              <button
-                key={val}
+              <Button
                 type="button"
-                disabled={isComparing}
-                onClick={() => onBucketFilterChange(val)}
-                className={cn(
-                  "rounded-[6px] px-3 py-1.5 text-[12px] font-semibold transition-colors",
-                  bucketFilter === val
-                    ? "bg-centrion-primary text-white"
-                    : "text-[#475569] hover:text-centrion-primary"
-                )}
+                variant="outline"
+                size="sm"
+                disabled={isComparing || sourceId === targetId}
+                onClick={onRecalculate}
+                className="h-9 gap-1.5 rounded-[8px] border-centrion-sky/70 bg-white px-3 text-[12.5px] font-semibold text-centrion-primary hover:bg-[#eff6ff]"
               >
-                {label}
-              </button>
-            ))}
-          </div>
-        ) : (
-          <div className="inline-flex w-fit items-center rounded-[8px] border border-centrion-line bg-[#f1f5f9] p-0.5">
-            <button
-              type="button"
-              disabled={isComparing}
-              onClick={() => onScopeChange("business_requirement")}
-              className={cn(
-                "rounded-[6px] px-3 py-1.5 text-[12px] font-semibold transition-colors",
-                scope === "business_requirement"
-                  ? "bg-centrion-primary text-white"
-                  : "text-[#475569] hover:text-centrion-primary"
-              )}
-            >
-              Business Req
-            </button>
-            <button
-              type="button"
-              disabled={isComparing}
-              onClick={() => onScopeChange("all")}
-              className={cn(
-                "rounded-[6px] px-3 py-1.5 text-[12px] font-semibold transition-colors",
-                scope === "all"
-                  ? "bg-centrion-primary text-white"
-                  : "text-[#475569] hover:text-centrion-primary"
-              )}
-            >
-              All Sections
-            </button>
-          </div>
-        )}
+                <RefreshCw
+                  className={cn("size-3.5", isComparing && "animate-spin")}
+                />
+                <span>{isComparing ? "Comparing..." : "Recalculate"}</span>
+              </Button>
+            </>
+          ) : null}
+        </div>
       </div>
     </Card>
   );
